@@ -37,12 +37,19 @@ async function initDb() {
     CREATE TABLE IF NOT EXISTS gear (
       id SERIAL PRIMARY KEY,
       name VARCHAR(255) NOT NULL,
-      category VARCHAR(50) NOT NULL CHECK (category IN ('Tents', 'Cooking', 'First Aid', 'Tools', 'Other')),
+      category VARCHAR(50) NOT NULL,
       status VARCHAR(50) NOT NULL DEFAULT 'Available' CHECK (status IN ('Available', 'Checked Out', 'Needs Repair')),
       checked_out_by VARCHAR(255) DEFAULT '',
       condition_notes TEXT DEFAULT '',
+      tent_type VARCHAR(50) DEFAULT '',
+      tent_capacity INTEGER,
       updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
     );
+
+    ALTER TABLE gear ADD COLUMN IF NOT EXISTS tent_type VARCHAR(50) DEFAULT '';
+    ALTER TABLE gear ADD COLUMN IF NOT EXISTS tent_capacity INTEGER;
+    ALTER TABLE gear DROP CONSTRAINT IF EXISTS gear_category_check;
+    ALTER TABLE gear ADD CONSTRAINT gear_category_check CHECK (category IN ('Tents', 'Stove', 'Cooking', 'First Aid', 'Tools', 'Other'));
   `;
   await pool.query(createTableQuery);
   console.log("Database initialized: 'gear' table ready.");
@@ -175,6 +182,11 @@ app.post("/api/gear", requireAdmin, async (req, res) => {
   const checkedOutBy =
     status === "Checked Out" ? (req.body.checked_out_by || "").trim() : "";
   const conditionNotes = (req.body.condition_notes || "").trim();
+  const tentType = category === "Tents" ? (req.body.tent_type || "Regular").trim() : "";
+  const tentCapacity =
+    category === "Tents" && req.body.tent_capacity
+      ? parseInt(req.body.tent_capacity, 10)
+      : null;
 
   if (!name) {
     return res.status(400).json({ error: "Item name is required." });
@@ -182,10 +194,10 @@ app.post("/api/gear", requireAdmin, async (req, res) => {
 
   try {
     const { rows } = await pool.query(
-      `INSERT INTO gear (name, category, status, checked_out_by, condition_notes)
-       VALUES ($1, $2, $3, $4, $5)
+      `INSERT INTO gear (name, category, status, checked_out_by, condition_notes, tent_type, tent_capacity)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
        RETURNING *`,
-      [name, category, status, checkedOutBy, conditionNotes]
+      [name, category, status, checkedOutBy, conditionNotes, tentType, tentCapacity]
     );
     res.status(201).json(rows[0]);
   } catch (err) {
@@ -203,6 +215,11 @@ app.put("/api/gear/:id", requireAdmin, async (req, res) => {
   const checkedOutBy =
     status === "Checked Out" ? (req.body.checked_out_by || "").trim() : "";
   const conditionNotes = (req.body.condition_notes || "").trim();
+  const tentType = category === "Tents" ? (req.body.tent_type || "Regular").trim() : "";
+  const tentCapacity =
+    category === "Tents" && req.body.tent_capacity
+      ? parseInt(req.body.tent_capacity, 10)
+      : null;
 
   if (!name) {
     return res.status(400).json({ error: "Item name is required." });
@@ -216,10 +233,12 @@ app.put("/api/gear/:id", requireAdmin, async (req, res) => {
            status = $3,
            checked_out_by = $4,
            condition_notes = $5,
+           tent_type = $6,
+           tent_capacity = $7,
            updated_at = CURRENT_TIMESTAMP
-       WHERE id = $6
+       WHERE id = $8
        RETURNING *`,
-      [name, category, status, checkedOutBy, conditionNotes, id]
+      [name, category, status, checkedOutBy, conditionNotes, tentType, tentCapacity, id]
     );
 
     if (rows.length === 0) {

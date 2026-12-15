@@ -58,6 +58,7 @@
       <select id="categoryFilter" onchange="renderInventory()" class="border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
         <option value="All">All Categories</option>
         <option value="Tents">Tents</option>
+        <option value="Stove">Stove</option>
         <option value="Cooking">Cooking</option>
         <option value="First Aid">First Aid</option>
         <option value="Tools">Tools</option>
@@ -165,28 +166,44 @@
       <form onsubmit="submitGearForm(event)" class="space-y-3">
         <input type="hidden" id="gearId" />
         <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Category</label>
+          <select id="gearCategory" onchange="toggleTentFields()" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
+            <option value="Tents">Tents</option>
+            <option value="Stove">Stove</option>
+            <option value="Cooking">Cooking</option>
+            <option value="First Aid">First Aid</option>
+            <option value="Tools">Tools</option>
+            <option value="Other">Other</option>
+          </select>
+        </div>
+        <div id="tentFieldsWrapper" class="grid grid-cols-2 gap-3 p-3 rounded-lg bg-emerald-50 border border-emerald-200">
+          <div>
+            <label class="block text-xs font-medium text-emerald-900 mb-1">Tent Type</label>
+            <select id="gearTentType" class="w-full border border-emerald-300 rounded-lg px-3 py-2 text-sm bg-white">
+              <option value="Regular">Regular</option>
+              <option value="Backpack">Backpack</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-emerald-900 mb-1">Number of People</label>
+            <select id="gearTentCapacity" class="w-full border border-emerald-300 rounded-lg px-3 py-2 text-sm bg-white">
+              <option value="2">2</option>
+              <option value="3">3</option>
+              <option value="4">4</option>
+            </select>
+          </div>
+        </div>
+        <div>
           <label class="block text-sm font-medium text-slate-700 mb-1">Item Name</label>
           <input id="gearName" type="text" required placeholder="e.g., 4-Person Dome Tent #3" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600" />
         </div>
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="block text-sm font-medium text-slate-700 mb-1">Category</label>
-            <select id="gearCategory" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
-              <option value="Tents">Tents</option>
-              <option value="Cooking">Cooking</option>
-              <option value="First Aid">First Aid</option>
-              <option value="Tools">Tools</option>
-              <option value="Other">Other</option>
-            </select>
-          </div>
-          <div>
-            <label class="block text-sm font-medium text-slate-700 mb-1">Status</label>
-            <select id="gearStatus" onchange="toggleCheckedOutByField()" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
-              <option value="Available">Available</option>
-              <option value="Checked Out">Checked Out</option>
-              <option value="Needs Repair">Needs Repair</option>
-            </select>
-          </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Status</label>
+          <select id="gearStatus" onchange="toggleCheckedOutByField()" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
+            <option value="Available">Available</option>
+            <option value="Checked Out">Checked Out</option>
+            <option value="Needs Repair">Needs Repair</option>
+          </select>
         </div>
         <div id="gearCheckedOutByWrapper" class="hidden">
           <label class="block text-sm font-medium text-slate-700 mb-1">Checked Out By</label>
@@ -301,10 +318,14 @@
         return;
       }
 
-      tbody.innerHTML = filtered.map(item => `
+      tbody.innerHTML = filtered.map(item => {
+        const tentInfo = item.category === "Tents" && (item.tent_type || item.tent_capacity)
+          ? `<div class="text-xs text-slate-500">${escapeHtml(item.tent_type || "")}${item.tent_type && item.tent_capacity ? " • " : ""}${item.tent_capacity ? `${item.tent_capacity}-Person` : ""}</div>`
+          : "";
+        return `
         <tr class="hover:bg-slate-50">
           <td class="py-3 px-4 font-medium text-slate-900">${escapeHtml(item.name)}</td>
-          <td class="py-3 px-4 text-slate-600">${escapeHtml(item.category)}</td>
+          <td class="py-3 px-4 text-slate-600">${escapeHtml(item.category)}${tentInfo}</td>
           <td class="py-3 px-4">${statusBadge(item.status)}</td>
           <td class="py-3 px-4 text-slate-700">${escapeHtml(item.checked_out_by) || "<span class='text-slate-400'>—</span>"}</td>
           <td class="py-3 px-4 text-slate-600 max-w-xs truncate" title="${escapeHtml(item.condition_notes)}">${escapeHtml(item.condition_notes) || "<span class='text-slate-400'>—</span>"}</td>
@@ -312,14 +333,19 @@
             ${actionButtonsHtml(item)}
           </td>
         </tr>
-      `).join("");
+      `;
+      }).join("");
 
-      cards.innerHTML = filtered.map(item => `
+      cards.innerHTML = filtered.map(item => {
+        const tentInfo = item.category === "Tents" && (item.tent_type || item.tent_capacity)
+          ? ` (${escapeHtml(item.tent_type || "")}${item.tent_type && item.tent_capacity ? ", " : ""}${item.tent_capacity ? `${item.tent_capacity}-Person` : ""})`
+          : "";
+        return `
         <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-2.5">
           <div class="flex items-start justify-between gap-2">
             <div>
               <h3 class="font-semibold text-slate-900">${escapeHtml(item.name)}</h3>
-              <p class="text-xs text-slate-500">${escapeHtml(item.category)}</p>
+              <p class="text-xs text-slate-500">${escapeHtml(item.category)}${tentInfo}</p>
             </div>
             ${statusBadge(item.status)}
           </div>
@@ -329,7 +355,8 @@
             ${actionButtonsHtml(item)}
           </div>
         </div>
-      `).join("");
+      `;
+      }).join("");
     }
 
     function actionButtonsHtml(item) {
@@ -452,6 +479,12 @@
     }
 
     // Add / Edit / Delete Gear (Admin)
+    function toggleTentFields() {
+      const category = document.getElementById("gearCategory").value;
+      const wrapper = document.getElementById("tentFieldsWrapper");
+      wrapper.classList.toggle("hidden", category !== "Tents");
+    }
+
     function toggleCheckedOutByField() {
       const status = document.getElementById("gearStatus").value;
       const wrapper = document.getElementById("gearCheckedOutByWrapper");
@@ -462,11 +495,14 @@
       const item = id ? inventory.find(i => i.id === id) : null;
       document.getElementById("gearModalTitle").textContent = item ? "Edit Gear" : "Add New Gear";
       document.getElementById("gearId").value = item ? item.id : "";
-      document.getElementById("gearName").value = item ? item.name : "";
       document.getElementById("gearCategory").value = item ? item.category : "Tents";
+      document.getElementById("gearTentType").value = item && item.tent_type ? item.tent_type : "Regular";
+      document.getElementById("gearTentCapacity").value = item && item.tent_capacity ? String(item.tent_capacity) : "2";
+      document.getElementById("gearName").value = item ? item.name : "";
       document.getElementById("gearStatus").value = item ? item.status : "Available";
       document.getElementById("gearCheckedOutBy").value = item ? (item.checked_out_by || "") : "";
       document.getElementById("gearNotes").value = item ? (item.condition_notes || "") : "";
+      toggleTentFields();
       toggleCheckedOutByField();
       openModal("gearModal");
     }
@@ -474,9 +510,12 @@
     async function submitGearForm(e) {
       e.preventDefault();
       const id = document.getElementById("gearId").value;
+      const category = document.getElementById("gearCategory").value;
       const payload = {
         name: document.getElementById("gearName").value.trim(),
-        category: document.getElementById("gearCategory").value,
+        category,
+        tent_type: category === "Tents" ? document.getElementById("gearTentType").value : "",
+        tent_capacity: category === "Tents" ? parseInt(document.getElementById("gearTentCapacity").value, 10) : null,
         status: document.getElementById("gearStatus").value,
         checked_out_by: document.getElementById("gearCheckedOutBy").value.trim(),
         condition_notes: document.getElementById("gearNotes").value.trim(),
