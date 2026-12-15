@@ -136,8 +136,9 @@
               <th class="py-3 px-4">Category</th>
               <th class="py-3 px-4">Qty</th>
               <th class="py-3 px-4">Priority</th>
-              <th class="py-3 px-4">Requested By</th>
-              <th class="py-3 px-4">Notes</th>
+              <th class="py-3 px-4">Status</th>
+              <th class="py-3 px-4">Requested / Purchased By</th>
+              <th class="py-3 px-4">Notes &amp; Receipt</th>
               <th class="py-3 px-4 text-right">Actions</th>
             </tr>
           </thead>
@@ -186,6 +187,12 @@
         <div>
           <label class="block text-sm font-medium text-slate-700 mb-1">Condition Notes</label>
           <textarea id="returnNotes" rows="3" placeholder="e.g., Tent fly is damp, needs airing out..." class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600"></textarea>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Photo (Damage / Return Condition, optional)</label>
+          <input id="returnPhotoInput" type="file" accept="image/*" onchange="handlePhotoSelect(this, 'returnPhotoPreview', 'returnPhotoData')" class="w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-slate-100 file:text-slate-700 hover:file:bg-slate-200" />
+          <input type="hidden" id="returnPhotoData" />
+          <img id="returnPhotoPreview" class="hidden mt-2 max-h-32 rounded-lg border border-slate-200" />
         </div>
         <div class="flex justify-end gap-2">
           <button type="button" onclick="closeModal('returnModal')" class="px-4 py-2 text-sm rounded-lg border border-slate-300 hover:bg-slate-100">Cancel</button>
@@ -270,8 +277,18 @@
           <input id="gearCheckedOutBy" type="text" placeholder="Scout or Leader name" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
         </div>
         <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Purchased By <span class="text-slate-400 font-normal">(optional)</span></label>
+          <input id="gearPurchasedBy" type="text" placeholder="e.g., Troop / Leader name" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+        </div>
+        <div>
           <label class="block text-sm font-medium text-slate-700 mb-1">Condition Notes</label>
-          <textarea id="gearNotes" rows="3" placeholder="Optional notes about condition or missing parts..." class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"></textarea>
+          <textarea id="gearNotes" rows="2" placeholder="Optional notes about condition or missing parts..." class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"></textarea>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Gear Photo <span class="text-slate-400 font-normal">(optional)</span></label>
+          <input id="gearPhotoInput" type="file" accept="image/*" onchange="handlePhotoSelect(this, 'gearPhotoPreview', 'gearPhotoData')" class="w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-slate-100 file:text-slate-700 hover:file:bg-slate-200" />
+          <input type="hidden" id="gearPhotoData" />
+          <img id="gearPhotoPreview" class="hidden mt-2 max-h-28 rounded-lg border border-slate-200" />
         </div>
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" onclick="closeModal('gearModal')" class="px-4 py-2 text-sm rounded-lg border border-slate-300 hover:bg-slate-100">Cancel</button>
@@ -422,6 +439,71 @@
     </div>
   </div>
 
+  <!-- Mark Wishlist Purchased Modal -->
+  <div id="purchaseModal" class="hidden fixed inset-0 bg-slate-900/50 flex items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-xl max-w-md w-full p-5 shadow-xl space-y-4">
+      <h2 class="text-lg font-bold">Mark Wishlist Item Purchased</h2>
+      <p class="text-sm text-slate-600">Item: <strong id="purchaseItemName" class="text-slate-900"></strong></p>
+      <form onsubmit="submitPurchaseForm(event)" class="space-y-3">
+        <input type="hidden" id="purchaseItemId" />
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Purchased By</label>
+          <input id="purchaseByInput" type="text" required placeholder="Scout or Leader name" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Receipt Photo <span class="text-slate-400 font-normal">(optional)</span></label>
+          <input id="purchaseReceiptInput" type="file" accept="image/*" onchange="handlePhotoSelect(this, 'purchaseReceiptPreview', 'purchaseReceiptData')" class="w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-slate-100 file:text-slate-700 hover:file:bg-slate-200" />
+          <input type="hidden" id="purchaseReceiptData" />
+          <img id="purchaseReceiptPreview" class="hidden mt-2 max-h-32 rounded-lg border border-slate-200" />
+        </div>
+        <label class="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+          <input id="purchaseAddToInventory" type="checkbox" checked class="w-4 h-4 text-emerald-600 rounded" />
+          <span>Also add item(s) to Gear Inventory</span>
+        </label>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeModal('purchaseModal')" class="px-4 py-2 text-sm rounded-lg border border-slate-300 hover:bg-slate-100">Cancel</button>
+          <button type="submit" class="px-4 py-2 text-sm rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-medium">Save Purchase</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Item History Modal -->
+  <div id="itemHistoryModal" class="hidden fixed inset-0 bg-slate-900/50 flex items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-xl max-w-xl w-full p-5 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-start justify-between gap-3 border-b border-slate-200 pb-3">
+        <div>
+          <h2 id="historyItemTitle" class="text-lg font-bold text-slate-900">Item History</h2>
+          <p id="historyItemMeta" class="text-xs text-slate-500 mt-0.5"></p>
+        </div>
+        <button type="button" onclick="closeModal('itemHistoryModal')" class="text-slate-400 hover:text-slate-600 text-lg font-bold px-2">✕</button>
+      </div>
+      <div id="historyPurchaseBox" class="bg-emerald-50 border border-emerald-200 rounded-lg p-3 text-xs text-emerald-900 space-y-1"></div>
+      <div id="historyItemPhotoBox" class="hidden">
+        <p class="text-xs font-semibold text-slate-600 uppercase mb-1">Gear Photo</p>
+        <img id="historyItemPhoto" class="max-h-40 rounded-lg border border-slate-200 cursor-pointer" onclick="openPhotoViewer(this.src, 'Gear Photo')" />
+      </div>
+      <div>
+        <h3 class="text-xs font-semibold text-slate-600 uppercase mb-2">Trip &amp; Checkout Timeline</h3>
+        <div id="historyTimeline" class="space-y-2.5"></div>
+      </div>
+      <div class="flex justify-end pt-2">
+        <button type="button" onclick="closeModal('itemHistoryModal')" class="px-4 py-2 text-sm rounded-lg border border-slate-300 hover:bg-slate-100">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Photo Viewer Modal -->
+  <div id="photoViewerModal" class="hidden fixed inset-0 bg-slate-900/80 flex items-center justify-center p-4 z-50" onclick="closeModal('photoViewerModal')">
+    <div class="bg-white rounded-xl max-w-2xl w-full p-4 shadow-2xl space-y-3" onclick="event.stopPropagation()">
+      <div class="flex items-center justify-between">
+        <h3 id="photoViewerTitle" class="text-sm font-bold text-slate-800">Photo</h3>
+        <button type="button" onclick="closeModal('photoViewerModal')" class="text-slate-400 hover:text-slate-600 text-lg font-bold px-2">✕</button>
+      </div>
+      <img id="photoViewerImg" class="w-full max-h-[75vh] object-contain rounded-lg bg-slate-100" />
+    </div>
+  </div>
+
   <script>
     // Replace with your deployed Render backend URL
     const PRODUCTION_API_URL = "https://scout-gear-inventory.onrender.com";
@@ -533,7 +615,10 @@
           : "";
         return `
         <tr class="hover:bg-slate-50">
-          <td class="py-3 px-4 font-medium text-slate-900">${escapeHtml(item.name)}</td>
+          <td class="py-3 px-4 font-medium text-slate-900">
+            <button onclick="openItemHistory(${item.id})" class="text-left text-emerald-800 hover:underline font-semibold">${escapeHtml(item.name)}</button>
+            ${item.photo_data ? `<button onclick="openPhotoViewer(inventory.find(i=>i.id===${item.id}).photo_data, '${escapeHtml(item.name)}')" class="ml-1.5 text-xs text-sky-700 hover:underline">[Photo]</button>` : ""}
+          </td>
           <td class="py-3 px-4 text-slate-600">${escapeHtml(item.category)}${tentInfo}</td>
           <td class="py-3 px-4">${statusBadge(item.status)}</td>
           <td class="py-3 px-4 text-slate-700">${escapeHtml(item.checked_out_by) || "<span class='text-slate-400'>—</span>"}${tripBadge}</td>
@@ -556,7 +641,8 @@
         <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-2.5">
           <div class="flex items-start justify-between gap-2">
             <div>
-              <h3 class="font-semibold text-slate-900">${escapeHtml(item.name)}</h3>
+              <button onclick="openItemHistory(${item.id})" class="text-left font-semibold text-emerald-800 hover:underline">${escapeHtml(item.name)}</button>
+              ${item.photo_data ? `<button onclick="openPhotoViewer(inventory.find(i=>i.id===${item.id}).photo_data, '${escapeHtml(item.name)}')" class="ml-1.5 text-xs text-sky-700 hover:underline">[Photo]</button>` : ""}
               <p class="text-xs text-slate-500">${escapeHtml(item.category)}${tentInfo}</p>
             </div>
             ${statusBadge(item.status)}
@@ -585,6 +671,44 @@
         btns.push(`<button onclick="deleteGear(${item.id})" class="px-2.5 py-1.5 text-xs font-medium rounded-lg border border-rose-200 hover:bg-rose-50 text-rose-700">Delete</button>`);
       }
       return btns.join("");
+    }
+
+    // Photo Compression & Viewer Helpers
+    function handlePhotoSelect(input, previewId, hiddenId) {
+      const file = input.files && input.files[0];
+      const preview = document.getElementById(previewId);
+      const hidden = document.getElementById(hiddenId);
+      if (!file) {
+        hidden.value = "";
+        preview.classList.add("hidden");
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          const maxW = 800;
+          const scale = img.width > maxW ? maxW / img.width : 1;
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          const compressed = canvas.toDataURL("image/jpeg", 0.72);
+          hidden.value = compressed;
+          preview.src = compressed;
+          preview.classList.remove("hidden");
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function openPhotoViewer(src, title = "Photo") {
+      if (!src) return;
+      document.getElementById("photoViewerTitle").textContent = title;
+      document.getElementById("photoViewerImg").src = src;
+      openModal("photoViewerModal");
     }
 
     // Modal Helpers
@@ -626,6 +750,9 @@
       document.getElementById("returnBorrower").textContent = item.checked_out_by ? `Checked out by ${item.checked_out_by}` : "";
       document.getElementById("returnNeedsRepair").checked = false;
       document.getElementById("returnNotes").value = item.condition_notes || "";
+      document.getElementById("returnPhotoInput").value = "";
+      document.getElementById("returnPhotoData").value = "";
+      document.getElementById("returnPhotoPreview").classList.add("hidden");
       openModal("returnModal");
     }
 
@@ -634,10 +761,11 @@
       const id = document.getElementById("returnItemId").value;
       const needs_repair = document.getElementById("returnNeedsRepair").checked;
       const condition_notes = document.getElementById("returnNotes").value.trim();
+      const return_photo = document.getElementById("returnPhotoData").value;
       const res = await fetch(`${API_BASE}/api/gear/${id}/return`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ needs_repair, condition_notes }),
+        body: JSON.stringify({ needs_repair, condition_notes, return_photo }),
       });
       const data = await res.json();
       if (!res.ok) return alert(data.error || "Return failed");
@@ -718,7 +846,17 @@
       document.getElementById("gearCountWrapper").classList.toggle("hidden", Boolean(item));
       document.getElementById("gearStatus").value = item ? item.status : "Available";
       document.getElementById("gearCheckedOutBy").value = item ? (item.checked_out_by || "") : "";
+      document.getElementById("gearPurchasedBy").value = item ? (item.purchased_by || "") : "";
       document.getElementById("gearNotes").value = item ? (item.condition_notes || "") : "";
+      document.getElementById("gearPhotoInput").value = "";
+      document.getElementById("gearPhotoData").value = "";
+      const preview = document.getElementById("gearPhotoPreview");
+      if (item && item.photo_data) {
+        preview.src = item.photo_data;
+        preview.classList.remove("hidden");
+      } else {
+        preview.classList.add("hidden");
+      }
       toggleTentFields();
       toggleCheckedOutByField();
       openModal("gearModal");
@@ -728,6 +866,7 @@
       e.preventDefault();
       const id = document.getElementById("gearId").value;
       const category = document.getElementById("gearCategory").value;
+      const photo_data = document.getElementById("gearPhotoData").value;
       const payload = {
         name: document.getElementById("gearName").value.trim(),
         category,
@@ -736,8 +875,10 @@
         count: id ? 1 : parseInt(document.getElementById("gearCount").value, 10) || 1,
         status: document.getElementById("gearStatus").value,
         checked_out_by: document.getElementById("gearCheckedOutBy").value.trim(),
+        purchased_by: document.getElementById("gearPurchasedBy").value.trim(),
         condition_notes: document.getElementById("gearNotes").value.trim(),
       };
+      if (photo_data) payload.photo_data = photo_data;
 
       const url = id ? `${API_BASE}/api/gear/${id}` : `${API_BASE}/api/gear`;
       const method = id ? "PUT" : "POST";
@@ -790,12 +931,27 @@
       return `<span class="inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold border ${styles[priority] || styles.Medium}">${escapeHtml(priority)}</span>`;
     }
 
+    function wishlistStatusBadge(status) {
+      const s = status || "Requested";
+      const styles = {
+        "Requested": "bg-slate-100 text-slate-700 border-slate-200",
+        "Purchased": "bg-sky-100 text-sky-800 border-sky-200",
+        "Reimbursed": "bg-emerald-100 text-emerald-800 border-emerald-200",
+      };
+      return `<span class="inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold border ${styles[s] || styles.Requested}">${escapeHtml(s)}</span>`;
+    }
+
     function wishlistActionsHtml(item) {
       if (!adminPassword) return `<span class="text-xs text-slate-400">—</span>`;
-      return `
-        <button onclick="markWishlistPurchased(${item.id})" class="px-2.5 py-1.5 text-xs font-medium rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white">Mark Purchased</button>
-        <button onclick="deleteWishlistItem(${item.id})" class="px-2.5 py-1.5 text-xs font-medium rounded-lg border border-rose-200 hover:bg-rose-50 text-rose-700">Remove</button>
-      `;
+      const s = item.status || "Requested";
+      let btns = [];
+      if (s === "Requested") {
+        btns.push(`<button onclick="openPurchaseModal(${item.id})" class="px-2.5 py-1.5 text-xs font-medium rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white">Mark Purchased</button>`);
+      } else if (s === "Purchased") {
+        btns.push(`<button onclick="markWishlistReimbursed(${item.id})" class="px-2.5 py-1.5 text-xs font-medium rounded-lg bg-sky-600 hover:bg-sky-700 text-white">Mark Reimbursed</button>`);
+      }
+      btns.push(`<button onclick="deleteWishlistItem(${item.id})" class="px-2.5 py-1.5 text-xs font-medium rounded-lg border border-rose-200 hover:bg-rose-50 text-rose-700">Remove</button>`);
+      return btns.join("");
     }
 
     function renderWishlist() {
@@ -805,39 +961,59 @@
 
       if (wishlist.length === 0) {
         const emptyMsg = `<div class="p-6 text-center text-slate-500 text-sm">Wishlist is empty. Add items the troop needs to buy!</div>`;
-        tbody.innerHTML = `<tr><td colspan="7">${emptyMsg}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="8">${emptyMsg}</td></tr>`;
         cards.innerHTML = `<div class="bg-white rounded-xl border border-slate-200">${emptyMsg}</div>`;
         return;
       }
 
-      tbody.innerHTML = wishlist.map(item => `
+      tbody.innerHTML = wishlist.map(item => {
+        const receiptBtn = item.receipt_photo
+          ? `<button onclick="openPhotoViewer(wishlist.find(w=>w.id===${item.id}).receipt_photo, 'Receipt: ${escapeHtml(item.name)}')" class="text-xs text-sky-700 hover:underline font-medium ml-1">[Receipt]</button>`
+          : "";
+        const peopleHtml = [
+          item.requested_by ? `Req: ${escapeHtml(item.requested_by)}` : "",
+          item.purchased_by ? `<div class="text-xs text-sky-800 font-medium">Bought by: ${escapeHtml(item.purchased_by)}</div>` : "",
+        ].filter(Boolean).join("") || "<span class='text-slate-400'>—</span>";
+
+        return `
         <tr class="hover:bg-slate-50">
           <td class="py-3 px-4 font-medium text-slate-900">${escapeHtml(item.name)}</td>
           <td class="py-3 px-4 text-slate-600">${escapeHtml(item.category)}</td>
           <td class="py-3 px-4 text-slate-700">${item.quantity}</td>
           <td class="py-3 px-4">${priorityBadge(item.priority)}</td>
-          <td class="py-3 px-4 text-slate-700">${escapeHtml(item.requested_by) || "<span class='text-slate-400'>—</span>"}</td>
-          <td class="py-3 px-4 text-slate-600 max-w-xs truncate" title="${escapeHtml(item.notes)}">${escapeHtml(item.notes) || "<span class='text-slate-400'>—</span>"}</td>
+          <td class="py-3 px-4">${wishlistStatusBadge(item.status)}</td>
+          <td class="py-3 px-4 text-slate-700">${peopleHtml}</td>
+          <td class="py-3 px-4 text-slate-600 max-w-xs truncate" title="${escapeHtml(item.notes)}">${escapeHtml(item.notes) || "<span class='text-slate-400'>—</span>"}${receiptBtn}</td>
           <td class="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
             ${wishlistActionsHtml(item)}
           </td>
         </tr>
-      `).join("");
+      `;
+      }).join("");
 
-      cards.innerHTML = wishlist.map(item => `
+      cards.innerHTML = wishlist.map(item => {
+        const receiptBtn = item.receipt_photo
+          ? `<button onclick="openPhotoViewer(wishlist.find(w=>w.id===${item.id}).receipt_photo, 'Receipt: ${escapeHtml(item.name)}')" class="text-xs text-sky-700 hover:underline font-medium">[View Receipt]</button>`
+          : "";
+        return `
         <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-2">
           <div class="flex items-start justify-between gap-2">
             <div>
               <h3 class="font-semibold text-slate-900">${escapeHtml(item.name)} <span class="text-xs font-normal text-slate-500">×${item.quantity}</span></h3>
               <p class="text-xs text-slate-500">${escapeHtml(item.category)}</p>
             </div>
-            ${priorityBadge(item.priority)}
+            <div class="flex flex-col items-end gap-1">
+              ${wishlistStatusBadge(item.status)}
+              ${priorityBadge(item.priority)}
+            </div>
           </div>
           ${item.requested_by ? `<p class="text-xs text-slate-600"><span class="font-medium">Requested by:</span> ${escapeHtml(item.requested_by)}</p>` : ""}
-          ${item.notes ? `<p class="text-xs text-slate-600 bg-slate-50 p-2 rounded-lg border border-slate-100">${escapeHtml(item.notes)}</p>` : ""}
+          ${item.purchased_by ? `<p class="text-xs text-sky-800"><span class="font-medium">Purchased by:</span> ${escapeHtml(item.purchased_by)}</p>` : ""}
+          ${item.notes || receiptBtn ? `<p class="text-xs text-slate-600 bg-slate-50 p-2 rounded-lg border border-slate-100">${escapeHtml(item.notes || "")} ${receiptBtn}</p>` : ""}
           ${adminPassword ? `<div class="flex flex-wrap gap-2 pt-1">${wishlistActionsHtml(item)}</div>` : ""}
         </div>
-      `).join("");
+      `;
+      }).join("");
     }
 
     function openWishlistModal() {
@@ -872,17 +1048,57 @@
       await fetchWishlist();
     }
 
-    async function markWishlistPurchased(id) {
+    function openPurchaseModal(id) {
       const item = wishlist.find(i => i.id === id);
-      if (!item || !confirm(`Mark "${item.name}" (Qty: ${item.quantity}) as purchased and add to inventory?`)) return;
+      if (!item) return;
+      document.getElementById("purchaseItemId").value = item.id;
+      document.getElementById("purchaseItemName").textContent = `${item.name} (×${item.quantity})`;
+      document.getElementById("purchaseByInput").value = item.purchased_by || "";
+      document.getElementById("purchaseReceiptInput").value = "";
+      document.getElementById("purchaseReceiptData").value = "";
+      document.getElementById("purchaseReceiptPreview").classList.add("hidden");
+      document.getElementById("purchaseAddToInventory").checked = !item.added_to_inventory;
+      openModal("purchaseModal");
+      document.getElementById("purchaseByInput").focus();
+    }
 
-      const res = await fetch(`${API_BASE}/api/wishlist/${id}/purchased`, {
+    async function submitPurchaseForm(e) {
+      e.preventDefault();
+      const id = document.getElementById("purchaseItemId").value;
+      const payload = {
+        purchased_by: document.getElementById("purchaseByInput").value.trim(),
+        receipt_photo: document.getElementById("purchaseReceiptData").value,
+        add_to_inventory: document.getElementById("purchaseAddToInventory").checked,
+      };
+      const res = await fetch(`${API_BASE}/api/wishlist/${id}/purchase`, {
         method: "POST",
-        headers: { "x-admin-password": adminPassword },
+        headers: {
+          "Content-Type": "application/json",
+          "x-admin-password": adminPassword,
+        },
+        body: JSON.stringify(payload),
       });
       const data = await res.json();
       if (!res.ok) return alert(data.error || "Failed to mark as purchased");
+      closeModal("purchaseModal");
       await Promise.all([fetchWishlist(), fetchInventory()]);
+    }
+
+    async function markWishlistReimbursed(id) {
+      const item = wishlist.find(i => i.id === id);
+      if (!item || !confirm(`Mark "${item.name}" as Reimbursed to ${item.purchased_by || "buyer"}?`)) return;
+
+      const res = await fetch(`${API_BASE}/api/wishlist/${id}/reimburse`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-admin-password": adminPassword,
+        },
+        body: JSON.stringify({}),
+      });
+      const data = await res.json();
+      if (!res.ok) return alert(data.error || "Failed to mark as reimbursed");
+      await fetchWishlist();
     }
 
     // Camping Trips
@@ -1099,7 +1315,10 @@
                 </td>
                 <td class="py-2.5 px-3 text-slate-700">${escapeHtml(l.checked_out_by || "—")}</td>
                 <td class="py-2.5 px-3">${badge}</td>
-                <td class="py-2.5 px-3 text-slate-600">${escapeHtml(l.return_notes || "—")}</td>
+                <td class="py-2.5 px-3 text-slate-600">
+                  ${escapeHtml(l.return_notes || "—")}
+                  ${l.return_photo ? `<button onclick="openPhotoViewer(currentReportData.logs.find(x=>x.id===${l.id}).return_photo, 'Return Photo: ${escapeHtml(l.gear_name)}')" class="ml-1.5 text-xs text-sky-700 hover:underline font-medium">[Photo]</button>` : ""}
+                </td>
               </tr>
             `;
           }).join("");
@@ -1134,6 +1353,74 @@
         alert("Trip report copied to clipboard!");
       } catch {
         alert("Could not copy automatically. Use Print / Save PDF instead.");
+      }
+    }
+
+    let currentHistoryData = null;
+
+    async function openItemHistory(gearId) {
+      try {
+        const res = await fetch(`${API_BASE}/api/gear/${gearId}/history`);
+        const data = await res.json();
+        if (!res.ok) return alert(data.error || "Failed to load item history");
+        currentHistoryData = data;
+        const { item, logs } = data;
+
+        document.getElementById("historyItemTitle").textContent = item.name;
+        document.getElementById("historyItemMeta").textContent =
+          `${item.category}${item.tent_type ? ` (${item.tent_type}, ${item.tent_capacity}-Person)` : ""} • Current Status: ${item.status}`;
+
+        const purchasedAtStr = item.purchased_at
+          ? new Date(item.purchased_at).toLocaleDateString()
+          : "";
+        document.getElementById("historyPurchaseBox").innerHTML = `
+          <div><strong>Purchased By:</strong> ${escapeHtml(item.purchased_by || "Not recorded")}${purchasedAtStr ? ` on ${purchasedAtStr}` : ""}</div>
+          ${item.condition_notes ? `<div><strong>Current Condition Notes:</strong> ${escapeHtml(item.condition_notes)}</div>` : ""}
+        `;
+
+        const photoBox = document.getElementById("historyItemPhotoBox");
+        if (item.photo_data) {
+          document.getElementById("historyItemPhoto").src = item.photo_data;
+          photoBox.classList.remove("hidden");
+        } else {
+          photoBox.classList.add("hidden");
+        }
+
+        const timeline = document.getElementById("historyTimeline");
+        if (logs.length === 0) {
+          timeline.innerHTML = `<p class="text-xs text-slate-500 italic">No trips or checkouts recorded yet for this item.</p>`;
+        } else {
+          timeline.innerHTML = logs.map(l => {
+            const lentDate = l.lent_at ? new Date(l.lent_at).toLocaleDateString() : "";
+            const retDate = l.returned_at ? new Date(l.returned_at).toLocaleDateString() : "";
+            const tripLabel = l.trip_name
+              ? `<span class="font-semibold text-emerald-800">Trip: ${escapeHtml(l.trip_name)}</span>`
+              : `<span class="font-semibold text-slate-700">Individual Check Out</span>`;
+            const statusText = !l.returned_at
+              ? `<span class="text-amber-700 font-semibold">Currently Checked Out</span>`
+              : l.returned_damaged
+                ? `<span class="text-rose-700 font-semibold">Returned Damaged (${retDate})</span>`
+                : `<span class="text-emerald-700 font-semibold">Returned Good (${retDate})</span>`;
+            const photoBtn = l.return_photo
+              ? `<button onclick="openPhotoViewer(currentHistoryData.logs.find(x=>x.id===${l.id}).return_photo, 'Return Photo: ${escapeHtml(item.name)}')" class="ml-2 text-sky-700 hover:underline font-medium">[View Return Photo]</button>`
+              : "";
+
+            return `
+              <div class="p-3 rounded-lg border border-slate-200 bg-slate-50 text-xs space-y-1">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div>${tripLabel} • Lent ${lentDate}</div>
+                  <div>${statusText}</div>
+                </div>
+                <div class="text-slate-600">Checked out by: <span class="font-medium text-slate-800">${escapeHtml(l.checked_out_by || "—")}</span></div>
+                ${l.return_notes || photoBtn ? `<div class="text-slate-600">Return notes: ${escapeHtml(l.return_notes || "None")}${photoBtn}</div>` : ""}
+              </div>
+            `;
+          }).join("");
+        }
+
+        openModal("itemHistoryModal");
+      } catch (err) {
+        alert("Failed to load item history.");
       }
     }
 

@@ -14,7 +14,7 @@ app.use(
     origin: process.env.FRONTEND_URL || "*",
   })
 );
-app.use(express.json());
+app.use(express.json({ limit: "2mb" }));
 
 // PostgreSQL connection (Neon / Supabase compatible)
 if (!process.env.DATABASE_URL) {
@@ -57,6 +57,9 @@ async function initDb() {
     ALTER TABLE gear ADD COLUMN IF NOT EXISTS tent_type VARCHAR(50) DEFAULT '';
     ALTER TABLE gear ADD COLUMN IF NOT EXISTS tent_capacity INTEGER;
     ALTER TABLE gear ADD COLUMN IF NOT EXISTS trip_id INTEGER REFERENCES trips(id) ON DELETE SET NULL;
+    ALTER TABLE gear ADD COLUMN IF NOT EXISTS photo_data TEXT DEFAULT '';
+    ALTER TABLE gear ADD COLUMN IF NOT EXISTS purchased_by VARCHAR(255) DEFAULT '';
+    ALTER TABLE gear ADD COLUMN IF NOT EXISTS purchased_at TIMESTAMP WITH TIME ZONE;
     ALTER TABLE gear DROP CONSTRAINT IF EXISTS gear_category_check;
     ALTER TABLE gear ADD CONSTRAINT gear_category_check CHECK (category IN ('Tents', 'Stove', 'Cooking', 'First Aid', 'Tools', 'Other'));
 
@@ -68,12 +71,25 @@ async function initDb() {
       priority VARCHAR(20) NOT NULL DEFAULT 'Medium' CHECK (priority IN ('Low', 'Medium', 'High')),
       notes TEXT DEFAULT '',
       requested_by VARCHAR(255) DEFAULT '',
+      status VARCHAR(30) NOT NULL DEFAULT 'Requested',
+      purchased_by VARCHAR(255) DEFAULT '',
+      purchased_at TIMESTAMP WITH TIME ZONE,
+      reimbursed_at TIMESTAMP WITH TIME ZONE,
+      receipt_photo TEXT DEFAULT '',
+      added_to_inventory BOOLEAN DEFAULT FALSE,
       created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
     );
 
+    ALTER TABLE wishlist ADD COLUMN IF NOT EXISTS status VARCHAR(30) NOT NULL DEFAULT 'Requested';
+    ALTER TABLE wishlist ADD COLUMN IF NOT EXISTS purchased_by VARCHAR(255) DEFAULT '';
+    ALTER TABLE wishlist ADD COLUMN IF NOT EXISTS purchased_at TIMESTAMP WITH TIME ZONE;
+    ALTER TABLE wishlist ADD COLUMN IF NOT EXISTS reimbursed_at TIMESTAMP WITH TIME ZONE;
+    ALTER TABLE wishlist ADD COLUMN IF NOT EXISTS receipt_photo TEXT DEFAULT '';
+    ALTER TABLE wishlist ADD COLUMN IF NOT EXISTS added_to_inventory BOOLEAN DEFAULT FALSE;
+
     CREATE TABLE IF NOT EXISTS trip_gear_logs (
       id SERIAL PRIMARY KEY,
-      trip_id INTEGER NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+      trip_id INTEGER REFERENCES trips(id) ON DELETE CASCADE,
       gear_id INTEGER REFERENCES gear(id) ON DELETE SET NULL,
       gear_name VARCHAR(255) NOT NULL,
       gear_category VARCHAR(50) NOT NULL DEFAULT 'Other',
@@ -81,8 +97,12 @@ async function initDb() {
       lent_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
       returned_at TIMESTAMP WITH TIME ZONE,
       returned_damaged BOOLEAN DEFAULT FALSE,
-      return_notes TEXT DEFAULT ''
+      return_notes TEXT DEFAULT '',
+      return_photo TEXT DEFAULT ''
     );
+
+    ALTER TABLE trip_gear_logs ALTER COLUMN trip_id DROP NOT NULL;
+    ALTER TABLE trip_gear_logs ADD COLUMN IF NOT EXISTS return_photo TEXT DEFAULT '';
   `;
   await pool.query(createTableQuery);
   console.log("Database initialized: 'gear' table ready.");
@@ -173,7 +193,14 @@ app.post("/api/gear/:id/checkout", async (req, res) => {
         .json({ error: "This item is not currently available for checkout." });
     }
 
-    res.json(rows[0]);
+    const item = rows[0];
+    await pool.query(
+      `INSERT INTO trip_gear_logs (trip_id, gear_id, gear_name, gear_category, checked_out_by)
+       VALUES (NULL, $1, $2, $3, $4)`,
+      [item.id, item.name, item.category, checkedOutBy]
+    );
+
+    res.json(item);
   } catch (err) {
     console.error("POST /api/gear/:id/checkout error:", err);
     res.status(500).json({ error: "Failed to check out item." });
@@ -185,6 +212,7 @@ app.post("/api/gear/:id/return", async (req, res) => {
   const { id } = req.params;
   const needsRepair = Boolean(req.body.needs_repair);
   const conditionNotes = (req.body.condition_notes || "").trim();
+  const returnPhoto = typeof req.body.return_photo === "string" ? req.body.return_photo : "";
   const nextStatus = needsRepair ? "Needs Repair" : "Available";
 
   try {
@@ -192,7 +220,6 @@ app.post("/api/gear/:id/return", async (req, res) => {
     if (existingRes.rows.length === 0) {
       return res.status(404).json({ error: "Gear item not found." });
     }
-    const previousTripId = existingRes.rows[0].trip_id;
 
     const { rows } = await pool.query(
       `UPDATE gear
@@ -206,21 +233,20 @@ app.post("/api/gear/:id/return", async (req, res) => {
       [nextStatus, conditionNotes, id]
     );
 
-    if (previousTripId) {
-      await pool.query(
-        `UPDATE trip_gear_logs
-         SET returned_at = CURRENT_TIMESTAMP,
-             returned_damaged = $1,
-             return_notes = $2
-         WHERE id = (
-           SELECT id FROM trip_gear_logs
-           WHERE trip_id = $3 AND gear_id = $4 AND returned_at IS NULL
-           ORDER BY lent_at DESC
-           LIMIT 1
-         )`,
-        [needsRepair, conditionNotes, previousTripId, id]
-      );
-    }
+    await pool.query(
+      `UPDATE trip_gear_logs
+       SET returned_at = CURRENT_TIMESTAMP,
+           returned_damaged = $1,
+           return_notes = $2,
+           return_photo = $3
+       WHERE id = (
+         SELECT id FROM trip_gear_logs
+         WHERE gear_id = $4 AND returned_at IS NULL
+         ORDER BY lent_at DESC
+         LIMIT 1
+       )`,
+      [needsRepair, conditionNotes, returnPhoto, id]
+    );
 
     res.json(rows[0]);
   } catch (err) {
@@ -252,6 +278,9 @@ app.post("/api/gear", requireAdmin, async (req, res) => {
     category === "Tents" && req.body.tent_capacity
       ? parseInt(req.body.tent_capacity, 10)
       : null;
+  const photoData = typeof req.body.photo_data === "string" ? req.body.photo_data : "";
+  const purchasedBy = (req.body.purchased_by || "").trim();
+  const purchasedAt = purchasedBy ? new Date() : null;
   const baseName =
     (req.body.name || "").trim() ||
     buildDefaultLabel(category, tentType, tentCapacity);
@@ -263,10 +292,10 @@ app.post("/api/gear", requireAdmin, async (req, res) => {
     for (let i = 1; i <= count; i++) {
       const itemName = count > 1 ? `${baseName} #${i}` : baseName;
       const { rows } = await pool.query(
-        `INSERT INTO gear (name, category, status, checked_out_by, condition_notes, tent_type, tent_capacity)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
+        `INSERT INTO gear (name, category, status, checked_out_by, condition_notes, tent_type, tent_capacity, photo_data, purchased_by, purchased_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
          RETURNING *`,
-        [itemName, category, status, checkedOutBy, conditionNotes, tentType, tentCapacity]
+        [itemName, category, status, checkedOutBy, conditionNotes, tentType, tentCapacity, photoData, purchasedBy, purchasedAt]
       );
       created.push(rows[0]);
     }
@@ -290,6 +319,8 @@ app.put("/api/gear/:id", requireAdmin, async (req, res) => {
     category === "Tents" && req.body.tent_capacity
       ? parseInt(req.body.tent_capacity, 10)
       : null;
+  const photoData = typeof req.body.photo_data === "string" ? req.body.photo_data : null;
+  const purchasedBy = (req.body.purchased_by || "").trim();
   const name =
     (req.body.name || "").trim() ||
     buildDefaultLabel(category, tentType, tentCapacity);
@@ -304,10 +335,13 @@ app.put("/api/gear/:id", requireAdmin, async (req, res) => {
            condition_notes = $5,
            tent_type = $6,
            tent_capacity = $7,
+           photo_data = COALESCE($8, photo_data),
+           purchased_by = $9,
+           purchased_at = CASE WHEN $9 <> '' AND purchased_at IS NULL THEN CURRENT_TIMESTAMP ELSE purchased_at END,
            updated_at = CURRENT_TIMESTAMP
-       WHERE id = $8
+       WHERE id = $10
        RETURNING *`,
-      [name, category, status, checkedOutBy, conditionNotes, tentType, tentCapacity, id]
+      [name, category, status, checkedOutBy, conditionNotes, tentType, tentCapacity, photoData, purchasedBy, id]
     );
 
     if (rows.length === 0) {
@@ -318,6 +352,29 @@ app.put("/api/gear/:id", requireAdmin, async (req, res) => {
   } catch (err) {
     console.error("PUT /api/gear/:id error:", err);
     res.status(500).json({ error: "Failed to update gear item." });
+  }
+});
+
+// GET full history of a single gear item (purchase -> trips/checkouts -> returns)
+app.get("/api/gear/:id/history", async (req, res) => {
+  const { id } = req.params;
+  try {
+    const itemRes = await pool.query("SELECT * FROM gear WHERE id = $1", [id]);
+    if (itemRes.rows.length === 0) {
+      return res.status(404).json({ error: "Gear item not found." });
+    }
+    const logsRes = await pool.query(
+      `SELECT l.*, t.name AS trip_name, t.trip_date
+       FROM trip_gear_logs l
+       LEFT JOIN trips t ON l.trip_id = t.id
+       WHERE l.gear_id = $1
+       ORDER BY l.lent_at ASC, l.id ASC`,
+      [id]
+    );
+    res.json({ item: itemRes.rows[0], logs: logsRes.rows });
+  } catch (err) {
+    console.error("GET /api/gear/:id/history error:", err);
+    res.status(500).json({ error: "Failed to load item history." });
   }
 });
 
@@ -383,9 +440,17 @@ app.post("/api/wishlist", async (req, res) => {
   }
 });
 
-// POST mark wishlist item as purchased -> move into inventory (Quartermaster Admin only)
-app.post("/api/wishlist/:id/purchased", requireAdmin, async (req, res) => {
+// POST mark wishlist item as purchased (with purchased_by, receipt_photo, and optional add to inventory)
+app.post("/api/wishlist/:id/purchase", requireAdmin, async (req, res) => {
   const { id } = req.params;
+  const purchasedBy = (req.body.purchased_by || "").trim();
+  const receiptPhoto = typeof req.body.receipt_photo === "string" ? req.body.receipt_photo : "";
+  const addToInventory = req.body.add_to_inventory !== false;
+
+  if (!purchasedBy) {
+    return res.status(400).json({ error: "Please enter who purchased this item." });
+  }
+
   try {
     const { rows } = await pool.query("SELECT * FROM wishlist WHERE id = $1", [id]);
     if (rows.length === 0) {
@@ -394,20 +459,58 @@ app.post("/api/wishlist/:id/purchased", requireAdmin, async (req, res) => {
     const item = rows[0];
     const count = Math.min(Math.max(item.quantity || 1, 1), 50);
 
-    for (let i = 1; i <= count; i++) {
-      const gearName = count > 1 ? `${item.name} #${i}` : item.name;
-      await pool.query(
-        `INSERT INTO gear (name, category, status, condition_notes)
-         VALUES ($1, $2, 'Available', $3)`,
-        [gearName, item.category, item.notes || ""]
-      );
+    if (addToInventory && !item.added_to_inventory) {
+      for (let i = 1; i <= count; i++) {
+        const gearName = count > 1 ? `${item.name} #${i}` : item.name;
+        await pool.query(
+          `INSERT INTO gear (name, category, status, condition_notes, purchased_by, purchased_at)
+           VALUES ($1, $2, 'Available', $3, $4, CURRENT_TIMESTAMP)`,
+          [gearName, item.category, item.notes || "", purchasedBy]
+        );
+      }
     }
 
-    await pool.query("DELETE FROM wishlist WHERE id = $1", [id]);
-    res.json({ purchased: true, count });
+    const updated = await pool.query(
+      `UPDATE wishlist
+       SET status = 'Purchased',
+           purchased_by = $1,
+           purchased_at = COALESCE(purchased_at, CURRENT_TIMESTAMP),
+           receipt_photo = CASE WHEN $2 <> '' THEN $2 ELSE receipt_photo END,
+           added_to_inventory = added_to_inventory OR $3
+       WHERE id = $4
+       RETURNING *`,
+      [purchasedBy, receiptPhoto, addToInventory, id]
+    );
+
+    res.json(updated.rows[0]);
   } catch (err) {
-    console.error("POST /api/wishlist/:id/purchased error:", err);
-    res.status(500).json({ error: "Failed to move item to inventory." });
+    console.error("POST /api/wishlist/:id/purchase error:", err);
+    res.status(500).json({ error: "Failed to mark item as purchased." });
+  }
+});
+
+// POST mark wishlist item as reimbursed (Quartermaster Admin only)
+app.post("/api/wishlist/:id/reimburse", requireAdmin, async (req, res) => {
+  const { id } = req.params;
+  const receiptPhoto = typeof req.body.receipt_photo === "string" ? req.body.receipt_photo : "";
+
+  try {
+    const { rows } = await pool.query(
+      `UPDATE wishlist
+       SET status = 'Reimbursed',
+           reimbursed_at = CURRENT_TIMESTAMP,
+           receipt_photo = CASE WHEN $1 <> '' THEN $1 ELSE receipt_photo END
+       WHERE id = $2
+       RETURNING *`,
+      [receiptPhoto, id]
+    );
+    if (rows.length === 0) {
+      return res.status(404).json({ error: "Wishlist item not found." });
+    }
+    res.json(rows[0]);
+  } catch (err) {
+    console.error("POST /api/wishlist/:id/reimburse error:", err);
+    res.status(500).json({ error: "Failed to mark item as reimbursed." });
   }
 });
 
