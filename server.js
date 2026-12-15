@@ -174,9 +174,19 @@ app.post("/api/gear/:id/return", async (req, res) => {
   }
 });
 
+function buildDefaultLabel(category, tentType, tentCapacity) {
+  if (category === "Tents") {
+    const parts = [];
+    if (tentType) parts.push(tentType);
+    if (tentCapacity) parts.push(`${tentCapacity}-Person`);
+    parts.push("Tent");
+    return parts.join(" ");
+  }
+  return category || "Gear";
+}
+
 // POST add new gear (Quartermaster Admin only)
 app.post("/api/gear", requireAdmin, async (req, res) => {
-  const name = (req.body.name || "").trim();
   const category = req.body.category || "Other";
   const status = req.body.status || "Available";
   const checkedOutBy =
@@ -187,17 +197,16 @@ app.post("/api/gear", requireAdmin, async (req, res) => {
     category === "Tents" && req.body.tent_capacity
       ? parseInt(req.body.tent_capacity, 10)
       : null;
+  const baseName =
+    (req.body.name || "").trim() ||
+    buildDefaultLabel(category, tentType, tentCapacity);
   const rawCount = parseInt(req.body.count, 10);
   const count = Number.isFinite(rawCount) && rawCount >= 1 ? Math.min(rawCount, 50) : 1;
-
-  if (!name) {
-    return res.status(400).json({ error: "Item name is required." });
-  }
 
   try {
     const created = [];
     for (let i = 1; i <= count; i++) {
-      const itemName = count > 1 ? `${name} #${i}` : name;
+      const itemName = count > 1 ? `${baseName} #${i}` : baseName;
       const { rows } = await pool.query(
         `INSERT INTO gear (name, category, status, checked_out_by, condition_notes, tent_type, tent_capacity)
          VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -216,7 +225,6 @@ app.post("/api/gear", requireAdmin, async (req, res) => {
 // PUT edit gear details (Quartermaster Admin only)
 app.put("/api/gear/:id", requireAdmin, async (req, res) => {
   const { id } = req.params;
-  const name = (req.body.name || "").trim();
   const category = req.body.category || "Other";
   const status = req.body.status || "Available";
   const checkedOutBy =
@@ -227,10 +235,9 @@ app.put("/api/gear/:id", requireAdmin, async (req, res) => {
     category === "Tents" && req.body.tent_capacity
       ? parseInt(req.body.tent_capacity, 10)
       : null;
-
-  if (!name) {
-    return res.status(400).json({ error: "Item name is required." });
-  }
+  const name =
+    (req.body.name || "").trim() ||
+    buildDefaultLabel(category, tentType, tentCapacity);
 
   try {
     const { rows } = await pool.query(
