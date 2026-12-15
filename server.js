@@ -70,6 +70,19 @@ async function initDb() {
       requested_by VARCHAR(255) DEFAULT '',
       created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
     );
+
+    CREATE TABLE IF NOT EXISTS trip_gear_logs (
+      id SERIAL PRIMARY KEY,
+      trip_id INTEGER NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+      gear_id INTEGER REFERENCES gear(id) ON DELETE SET NULL,
+      gear_name VARCHAR(255) NOT NULL,
+      gear_category VARCHAR(50) NOT NULL DEFAULT 'Other',
+      checked_out_by VARCHAR(255) DEFAULT '',
+      lent_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+      returned_at TIMESTAMP WITH TIME ZONE,
+      returned_damaged BOOLEAN DEFAULT FALSE,
+      return_notes TEXT DEFAULT ''
+    );
   `;
   await pool.query(createTableQuery);
   console.log("Database initialized: 'gear' table ready.");
@@ -175,6 +188,12 @@ app.post("/api/gear/:id/return", async (req, res) => {
   const nextStatus = needsRepair ? "Needs Repair" : "Available";
 
   try {
+    const existingRes = await pool.query("SELECT trip_id FROM gear WHERE id = $1", [id]);
+    if (existingRes.rows.length === 0) {
+      return res.status(404).json({ error: "Gear item not found." });
+    }
+    const previousTripId = existingRes.rows[0].trip_id;
+
     const { rows } = await pool.query(
       `UPDATE gear
        SET status = $1,
@@ -187,8 +206,20 @@ app.post("/api/gear/:id/return", async (req, res) => {
       [nextStatus, conditionNotes, id]
     );
 
-    if (rows.length === 0) {
-      return res.status(404).json({ error: "Gear item not found." });
+    if (previousTripId) {
+      await pool.query(
+        `UPDATE trip_gear_logs
+         SET returned_at = CURRENT_TIMESTAMP,
+             returned_damaged = $1,
+             return_notes = $2
+         WHERE id = (
+           SELECT id FROM trip_gear_logs
+           WHERE trip_id = $3 AND gear_id = $4 AND returned_at IS NULL
+           ORDER BY lent_at DESC
+           LIMIT 1
+         )`,
+        [needsRepair, conditionNotes, previousTripId, id]
+      );
     }
 
     res.json(rows[0]);
@@ -433,15 +464,24 @@ app.post("/api/trips", async (req, res) => {
     const trip = rows[0];
 
     if (gearIds.length > 0) {
-      await pool.query(
+      const lentRes = await pool.query(
         `UPDATE gear
          SET status = 'Checked Out',
              checked_out_by = $1,
              trip_id = $2,
              updated_at = CURRENT_TIMESTAMP
-         WHERE id = ANY($3::int[]) AND status = 'Available'`,
+         WHERE id = ANY($3::int[]) AND status = 'Available'
+         RETURNING id, name, category`,
         [checkedOutBy, trip.id, gearIds]
       );
+
+      for (const g of lentRes.rows) {
+        await pool.query(
+          `INSERT INTO trip_gear_logs (trip_id, gear_id, gear_name, gear_category, checked_out_by)
+           VALUES ($1, $2, $3, $4, $5)`,
+          [trip.id, g.id, g.name, g.category, checkedOutBy]
+        );
+      }
     }
 
     res.status(201).json(trip);
@@ -480,10 +520,39 @@ app.post("/api/trips/:id/lend", async (req, res) => {
       [checkedOutBy, trip.id, gearIds]
     );
 
+    for (const g of rows) {
+      await pool.query(
+        `INSERT INTO trip_gear_logs (trip_id, gear_id, gear_name, gear_category, checked_out_by)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [trip.id, g.id, g.name, g.category, checkedOutBy]
+      );
+    }
+
     res.json({ trip, lent_count: rows.length, items: rows });
   } catch (err) {
     console.error("POST /api/trips/:id/lend error:", err);
     res.status(500).json({ error: "Failed to lend gear to trip." });
+  }
+});
+
+// GET trip report (lent, returned, and damaged items)
+app.get("/api/trips/:id/report", async (req, res) => {
+  const { id } = req.params;
+  try {
+    const tripRes = await pool.query("SELECT * FROM trips WHERE id = $1", [id]);
+    if (tripRes.rows.length === 0) {
+      return res.status(404).json({ error: "Trip not found." });
+    }
+    const logsRes = await pool.query(
+      `SELECT * FROM trip_gear_logs
+       WHERE trip_id = $1
+       ORDER BY lent_at ASC, id ASC`,
+      [id]
+    );
+    res.json({ trip: tripRes.rows[0], logs: logsRes.rows });
+  } catch (err) {
+    console.error("GET /api/trips/:id/report error:", err);
+    res.status(500).json({ error: "Failed to generate trip report." });
   }
 });
 
