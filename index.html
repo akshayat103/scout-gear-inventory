@@ -94,6 +94,40 @@
 
     <!-- Mobile Cards -->
     <section id="mobileCards" class="md:hidden space-y-3"></section>
+
+    <!-- Wishlist Section -->
+    <section class="pt-4 border-t border-slate-200 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-bold text-slate-800">Gear Wishlist</h2>
+          <p class="text-xs text-slate-500">Items the troop needs to buy or replace</p>
+        </div>
+        <button onclick="openWishlistModal()" class="bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-medium px-3.5 py-2 rounded-lg transition">
+          + Add to Wishlist
+        </button>
+      </div>
+
+      <!-- Wishlist Desktop Table -->
+      <div class="hidden md:block bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="bg-slate-100 border-b border-slate-200 text-xs uppercase text-slate-600">
+              <th class="py-3 px-4">Item</th>
+              <th class="py-3 px-4">Category</th>
+              <th class="py-3 px-4">Qty</th>
+              <th class="py-3 px-4">Priority</th>
+              <th class="py-3 px-4">Requested By</th>
+              <th class="py-3 px-4">Notes</th>
+              <th class="py-3 px-4 text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="wishlistTableBody" class="divide-y divide-slate-200 text-sm"></tbody>
+        </table>
+      </div>
+
+      <!-- Wishlist Mobile Cards -->
+      <div id="wishlistMobileCards" class="md:hidden space-y-3"></div>
+    </section>
   </main>
 
   <!-- Check Out Modal -->
@@ -227,6 +261,56 @@
     </div>
   </div>
 
+  <!-- Add to Wishlist Modal -->
+  <div id="wishlistModal" class="hidden fixed inset-0 bg-slate-900/50 flex items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-xl max-w-md w-full p-5 shadow-xl space-y-4">
+      <h2 class="text-lg font-bold">Add to Gear Wishlist</h2>
+      <form onsubmit="submitWishlistForm(event)" class="space-y-3">
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Item to Buy</label>
+          <input id="wishlistName" type="text" required placeholder="e.g., 2-Burner Propane Stove" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+        </div>
+        <div class="grid grid-cols-3 gap-3">
+          <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">Category</label>
+            <select id="wishlistCategory" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
+              <option value="Tents">Tents</option>
+              <option value="Stove">Stove</option>
+              <option value="Cooking">Cooking</option>
+              <option value="First Aid">First Aid</option>
+              <option value="Tools">Tools</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">Qty</label>
+            <input id="wishlistQty" type="number" min="1" max="50" value="1" required class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">Priority</label>
+            <select id="wishlistPriority" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
+              <option value="High">High</option>
+              <option value="Medium" selected>Medium</option>
+              <option value="Low">Low</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Requested By <span class="text-slate-400 font-normal">(optional)</span></label>
+          <input id="wishlistRequestedBy" type="text" placeholder="Scout or Leader name" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Notes / Link <span class="text-slate-400 font-normal">(optional)</span></label>
+          <textarea id="wishlistNotes" rows="2" placeholder="Why we need it, preferred brand, or estimated cost..." class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"></textarea>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeModal('wishlistModal')" class="px-4 py-2 text-sm rounded-lg border border-slate-300 hover:bg-slate-100">Cancel</button>
+          <button type="submit" class="px-4 py-2 text-sm rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-medium">Add to Wishlist</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <script>
     // Replace with your deployed Render backend URL
     const PRODUCTION_API_URL = "https://scout-gear-inventory.onrender.com";
@@ -236,12 +320,14 @@
         : PRODUCTION_API_URL;
 
     let inventory = [];
+    let wishlist = [];
     let adminPassword = sessionStorage.getItem("qm_password") || "";
 
     // Initialize
     document.addEventListener("DOMContentLoaded", () => {
       updateAdminUI();
       fetchInventory();
+      fetchWishlist();
     });
 
     function showBanner(message, type = "info") {
@@ -450,6 +536,7 @@
         addBtn.classList.add("hidden");
       }
       renderInventory();
+      renderWishlist();
     }
 
     function toggleAdminMode() {
@@ -558,6 +645,135 @@
       const data = await res.json();
       if (!res.ok) return alert(data.error || "Failed to delete gear");
       await fetchInventory();
+    }
+
+    // Wishlist
+    async function fetchWishlist() {
+      try {
+        const res = await fetch(`${API_BASE}/api/wishlist`);
+        if (!res.ok) return;
+        wishlist = await res.json();
+        renderWishlist();
+      } catch (err) {
+        console.error("Failed to fetch wishlist:", err);
+      }
+    }
+
+    function priorityBadge(priority) {
+      const styles = {
+        "High": "bg-rose-100 text-rose-800 border-rose-200",
+        "Medium": "bg-amber-100 text-amber-800 border-amber-200",
+        "Low": "bg-slate-100 text-slate-700 border-slate-200",
+      };
+      return `<span class="inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold border ${styles[priority] || styles.Medium}">${escapeHtml(priority)}</span>`;
+    }
+
+    function wishlistActionsHtml(item) {
+      if (!adminPassword) return `<span class="text-xs text-slate-400">—</span>`;
+      return `
+        <button onclick="markWishlistPurchased(${item.id})" class="px-2.5 py-1.5 text-xs font-medium rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white">Mark Purchased</button>
+        <button onclick="deleteWishlistItem(${item.id})" class="px-2.5 py-1.5 text-xs font-medium rounded-lg border border-rose-200 hover:bg-rose-50 text-rose-700">Remove</button>
+      `;
+    }
+
+    function renderWishlist() {
+      const tbody = document.getElementById("wishlistTableBody");
+      const cards = document.getElementById("wishlistMobileCards");
+      if (!tbody || !cards) return;
+
+      if (wishlist.length === 0) {
+        const emptyMsg = `<div class="p-6 text-center text-slate-500 text-sm">Wishlist is empty. Add items the troop needs to buy!</div>`;
+        tbody.innerHTML = `<tr><td colspan="7">${emptyMsg}</td></tr>`;
+        cards.innerHTML = `<div class="bg-white rounded-xl border border-slate-200">${emptyMsg}</div>`;
+        return;
+      }
+
+      tbody.innerHTML = wishlist.map(item => `
+        <tr class="hover:bg-slate-50">
+          <td class="py-3 px-4 font-medium text-slate-900">${escapeHtml(item.name)}</td>
+          <td class="py-3 px-4 text-slate-600">${escapeHtml(item.category)}</td>
+          <td class="py-3 px-4 text-slate-700">${item.quantity}</td>
+          <td class="py-3 px-4">${priorityBadge(item.priority)}</td>
+          <td class="py-3 px-4 text-slate-700">${escapeHtml(item.requested_by) || "<span class='text-slate-400'>—</span>"}</td>
+          <td class="py-3 px-4 text-slate-600 max-w-xs truncate" title="${escapeHtml(item.notes)}">${escapeHtml(item.notes) || "<span class='text-slate-400'>—</span>"}</td>
+          <td class="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
+            ${wishlistActionsHtml(item)}
+          </td>
+        </tr>
+      `).join("");
+
+      cards.innerHTML = wishlist.map(item => `
+        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-2">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <h3 class="font-semibold text-slate-900">${escapeHtml(item.name)} <span class="text-xs font-normal text-slate-500">×${item.quantity}</span></h3>
+              <p class="text-xs text-slate-500">${escapeHtml(item.category)}</p>
+            </div>
+            ${priorityBadge(item.priority)}
+          </div>
+          ${item.requested_by ? `<p class="text-xs text-slate-600"><span class="font-medium">Requested by:</span> ${escapeHtml(item.requested_by)}</p>` : ""}
+          ${item.notes ? `<p class="text-xs text-slate-600 bg-slate-50 p-2 rounded-lg border border-slate-100">${escapeHtml(item.notes)}</p>` : ""}
+          ${adminPassword ? `<div class="flex flex-wrap gap-2 pt-1">${wishlistActionsHtml(item)}</div>` : ""}
+        </div>
+      `).join("");
+    }
+
+    function openWishlistModal() {
+      document.getElementById("wishlistName").value = "";
+      document.getElementById("wishlistCategory").value = "Tents";
+      document.getElementById("wishlistQty").value = "1";
+      document.getElementById("wishlistPriority").value = "Medium";
+      document.getElementById("wishlistRequestedBy").value = "";
+      document.getElementById("wishlistNotes").value = "";
+      openModal("wishlistModal");
+      document.getElementById("wishlistName").focus();
+    }
+
+    async function submitWishlistForm(e) {
+      e.preventDefault();
+      const payload = {
+        name: document.getElementById("wishlistName").value.trim(),
+        category: document.getElementById("wishlistCategory").value,
+        quantity: parseInt(document.getElementById("wishlistQty").value, 10) || 1,
+        priority: document.getElementById("wishlistPriority").value,
+        requested_by: document.getElementById("wishlistRequestedBy").value.trim(),
+        notes: document.getElementById("wishlistNotes").value.trim(),
+      };
+      const res = await fetch(`${API_BASE}/api/wishlist`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) return alert(data.error || "Failed to add wishlist item");
+      closeModal("wishlistModal");
+      await fetchWishlist();
+    }
+
+    async function markWishlistPurchased(id) {
+      const item = wishlist.find(i => i.id === id);
+      if (!item || !confirm(`Mark "${item.name}" (Qty: ${item.quantity}) as purchased and add to inventory?`)) return;
+
+      const res = await fetch(`${API_BASE}/api/wishlist/${id}/purchased`, {
+        method: "POST",
+        headers: { "x-admin-password": adminPassword },
+      });
+      const data = await res.json();
+      if (!res.ok) return alert(data.error || "Failed to mark as purchased");
+      await Promise.all([fetchWishlist(), fetchInventory()]);
+    }
+
+    async function deleteWishlistItem(id) {
+      const item = wishlist.find(i => i.id === id);
+      if (!item || !confirm(`Remove "${item.name}" from wishlist?`)) return;
+
+      const res = await fetch(`${API_BASE}/api/wishlist/${id}`, {
+        method: "DELETE",
+        headers: { "x-admin-password": adminPassword },
+      });
+      const data = await res.json();
+      if (!res.ok) return alert(data.error || "Failed to remove item");
+      await fetchWishlist();
     }
   </script>
 </body>

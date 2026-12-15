@@ -50,6 +50,17 @@ async function initDb() {
     ALTER TABLE gear ADD COLUMN IF NOT EXISTS tent_capacity INTEGER;
     ALTER TABLE gear DROP CONSTRAINT IF EXISTS gear_category_check;
     ALTER TABLE gear ADD CONSTRAINT gear_category_check CHECK (category IN ('Tents', 'Stove', 'Cooking', 'First Aid', 'Tools', 'Other'));
+
+    CREATE TABLE IF NOT EXISTS wishlist (
+      id SERIAL PRIMARY KEY,
+      name VARCHAR(255) NOT NULL,
+      category VARCHAR(50) NOT NULL DEFAULT 'Other',
+      quantity INTEGER NOT NULL DEFAULT 1,
+      priority VARCHAR(20) NOT NULL DEFAULT 'Medium' CHECK (priority IN ('Low', 'Medium', 'High')),
+      notes TEXT DEFAULT '',
+      requested_by VARCHAR(255) DEFAULT '',
+      created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+    );
   `;
   await pool.query(createTableQuery);
   console.log("Database initialized: 'gear' table ready.");
@@ -281,6 +292,96 @@ app.delete("/api/gear/:id", requireAdmin, async (req, res) => {
   } catch (err) {
     console.error("DELETE /api/gear/:id error:", err);
     res.status(500).json({ error: "Failed to delete gear item." });
+  }
+});
+
+// GET all wishlist items
+app.get("/api/wishlist", async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      `SELECT * FROM wishlist
+       ORDER BY CASE priority WHEN 'High' THEN 1 WHEN 'Medium' THEN 2 ELSE 3 END, id DESC`
+    );
+    res.json(rows);
+  } catch (err) {
+    console.error("GET /api/wishlist error:", err);
+    res.status(500).json({ error: "Failed to load wishlist." });
+  }
+});
+
+// POST add item to wishlist (open to troop members & leaders)
+app.post("/api/wishlist", async (req, res) => {
+  const name = (req.body.name || "").trim();
+  const category = req.body.category || "Other";
+  const rawQty = parseInt(req.body.quantity, 10);
+  const quantity = Number.isFinite(rawQty) && rawQty >= 1 ? Math.min(rawQty, 50) : 1;
+  const priority = ["Low", "Medium", "High"].includes(req.body.priority)
+    ? req.body.priority
+    : "Medium";
+  const notes = (req.body.notes || "").trim();
+  const requestedBy = (req.body.requested_by || "").trim();
+
+  if (!name) {
+    return res.status(400).json({ error: "Item name is required." });
+  }
+
+  try {
+    const { rows } = await pool.query(
+      `INSERT INTO wishlist (name, category, quantity, priority, notes, requested_by)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       RETURNING *`,
+      [name, category, quantity, priority, notes, requestedBy]
+    );
+    res.status(201).json(rows[0]);
+  } catch (err) {
+    console.error("POST /api/wishlist error:", err);
+    res.status(500).json({ error: "Failed to add wishlist item." });
+  }
+});
+
+// POST mark wishlist item as purchased -> move into inventory (Quartermaster Admin only)
+app.post("/api/wishlist/:id/purchased", requireAdmin, async (req, res) => {
+  const { id } = req.params;
+  try {
+    const { rows } = await pool.query("SELECT * FROM wishlist WHERE id = $1", [id]);
+    if (rows.length === 0) {
+      return res.status(404).json({ error: "Wishlist item not found." });
+    }
+    const item = rows[0];
+    const count = Math.min(Math.max(item.quantity || 1, 1), 50);
+
+    for (let i = 1; i <= count; i++) {
+      const gearName = count > 1 ? `${item.name} #${i}` : item.name;
+      await pool.query(
+        `INSERT INTO gear (name, category, status, condition_notes)
+         VALUES ($1, $2, 'Available', $3)`,
+        [gearName, item.category, item.notes || ""]
+      );
+    }
+
+    await pool.query("DELETE FROM wishlist WHERE id = $1", [id]);
+    res.json({ purchased: true, count });
+  } catch (err) {
+    console.error("POST /api/wishlist/:id/purchased error:", err);
+    res.status(500).json({ error: "Failed to move item to inventory." });
+  }
+});
+
+// DELETE wishlist item (Quartermaster Admin only)
+app.delete("/api/wishlist/:id", requireAdmin, async (req, res) => {
+  const { id } = req.params;
+  try {
+    const { rows } = await pool.query(
+      "DELETE FROM wishlist WHERE id = $1 RETURNING id",
+      [id]
+    );
+    if (rows.length === 0) {
+      return res.status(404).json({ error: "Wishlist item not found." });
+    }
+    res.json({ deleted: true, id: rows[0].id });
+  } catch (err) {
+    console.error("DELETE /api/wishlist/:id error:", err);
+    res.status(500).json({ error: "Failed to delete wishlist item." });
   }
 });
 
