@@ -75,6 +75,7 @@ async function initDb() {
       purchased_by VARCHAR(255) DEFAULT '',
       purchased_at TIMESTAMP WITH TIME ZONE,
       reimbursed_at TIMESTAMP WITH TIME ZONE,
+      price NUMERIC(10, 2),
       receipt_photo TEXT DEFAULT '',
       added_to_inventory BOOLEAN DEFAULT FALSE,
       created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
@@ -84,6 +85,7 @@ async function initDb() {
     ALTER TABLE wishlist ADD COLUMN IF NOT EXISTS purchased_by VARCHAR(255) DEFAULT '';
     ALTER TABLE wishlist ADD COLUMN IF NOT EXISTS purchased_at TIMESTAMP WITH TIME ZONE;
     ALTER TABLE wishlist ADD COLUMN IF NOT EXISTS reimbursed_at TIMESTAMP WITH TIME ZONE;
+    ALTER TABLE wishlist ADD COLUMN IF NOT EXISTS price NUMERIC(10, 2);
     ALTER TABLE wishlist ADD COLUMN IF NOT EXISTS receipt_photo TEXT DEFAULT '';
     ALTER TABLE wishlist ADD COLUMN IF NOT EXISTS added_to_inventory BOOLEAN DEFAULT FALSE;
 
@@ -440,12 +442,18 @@ app.post("/api/wishlist", async (req, res) => {
   }
 });
 
-// POST mark wishlist item as purchased (with purchased_by, receipt_photo, and optional add to inventory)
+// POST mark wishlist item as purchased (with purchased_by, price, receipt_photo, and optional add to inventory)
 app.post("/api/wishlist/:id/purchase", requireAdmin, async (req, res) => {
   const { id } = req.params;
   const purchasedBy = (req.body.purchased_by || "").trim();
   const receiptPhoto = typeof req.body.receipt_photo === "string" ? req.body.receipt_photo : "";
   const addToInventory = req.body.add_to_inventory !== false;
+  const rawPrice = req.body.price !== undefined && req.body.price !== "" && req.body.price !== null
+    ? Number(req.body.price)
+    : null;
+  const price = rawPrice !== null && Number.isFinite(rawPrice) && rawPrice >= 0
+    ? Math.round(rawPrice * 100) / 100
+    : null;
 
   if (!purchasedBy) {
     return res.status(400).json({ error: "Please enter who purchased this item." });
@@ -475,17 +483,54 @@ app.post("/api/wishlist/:id/purchase", requireAdmin, async (req, res) => {
        SET status = 'Purchased',
            purchased_by = $1,
            purchased_at = COALESCE(purchased_at, CURRENT_TIMESTAMP),
-           receipt_photo = CASE WHEN $2 <> '' THEN $2 ELSE receipt_photo END,
-           added_to_inventory = added_to_inventory OR $3
-       WHERE id = $4
+           price = COALESCE($2, price),
+           receipt_photo = CASE WHEN $3 <> '' THEN $3 ELSE receipt_photo END,
+           added_to_inventory = added_to_inventory OR $4
+       WHERE id = $5
        RETURNING *`,
-      [purchasedBy, receiptPhoto, addToInventory, id]
+      [purchasedBy, price, receiptPhoto, addToInventory, id]
     );
 
     res.json(updated.rows[0]);
   } catch (err) {
     console.error("POST /api/wishlist/:id/purchase error:", err);
     res.status(500).json({ error: "Failed to mark item as purchased." });
+  }
+});
+
+// GET finance reimbursement report between dates
+app.get("/api/wishlist/finance-report", async (req, res) => {
+  const { start, end, status } = req.query;
+  const conditions = [];
+  const params = [];
+
+  if (status === "Purchased" || status === "Reimbursed") {
+    params.push(status);
+    conditions.push(`status = $${params.length}`);
+  } else {
+    conditions.push(`status IN ('Purchased', 'Reimbursed')`);
+  }
+
+  if (start) {
+    params.push(start);
+    conditions.push(`purchased_at >= $${params.length}::date`);
+  }
+  if (end) {
+    params.push(end);
+    conditions.push(`purchased_at < ($${params.length}::date + INTERVAL '1 day')`);
+  }
+
+  try {
+    const { rows } = await pool.query(
+      `SELECT * FROM wishlist
+       WHERE ${conditions.join(" AND ")}
+       ORDER BY purchased_at ASC NULLS LAST, id ASC`,
+      params
+    );
+    res.json(rows);
+  } catch (err) {
+    console.error("GET /api/wishlist/finance-report error:", err);
+    res.status(500).json({ error: "Failed to generate finance report." });
   }
 });
 

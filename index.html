@@ -122,9 +122,14 @@
           <h2 class="text-lg font-bold text-slate-800">Gear Wishlist</h2>
           <p class="text-xs text-slate-500">Items the troop needs to buy or replace</p>
         </div>
-        <button onclick="openWishlistModal()" class="bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-medium px-3.5 py-2 rounded-lg transition">
-          + Add to Wishlist
-        </button>
+        <div class="flex items-center gap-2">
+          <button onclick="openFinanceReportModal()" class="border border-emerald-700 text-emerald-800 hover:bg-emerald-50 text-sm font-medium px-3 py-2 rounded-lg transition">
+            Finance Report
+          </button>
+          <button onclick="openWishlistModal()" class="bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-medium px-3.5 py-2 rounded-lg transition">
+            + Add to Wishlist
+          </button>
+        </div>
       </div>
 
       <!-- Wishlist Desktop Table -->
@@ -137,6 +142,7 @@
               <th class="py-3 px-4">Qty</th>
               <th class="py-3 px-4">Priority</th>
               <th class="py-3 px-4">Status</th>
+              <th class="py-3 px-4">Price</th>
               <th class="py-3 px-4">Requested / Purchased By</th>
               <th class="py-3 px-4">Notes &amp; Receipt</th>
               <th class="py-3 px-4 text-right">Actions</th>
@@ -446,9 +452,15 @@
       <p class="text-sm text-slate-600">Item: <strong id="purchaseItemName" class="text-slate-900"></strong></p>
       <form onsubmit="submitPurchaseForm(event)" class="space-y-3">
         <input type="hidden" id="purchaseItemId" />
-        <div>
-          <label class="block text-sm font-medium text-slate-700 mb-1">Purchased By</label>
-          <input id="purchaseByInput" type="text" required placeholder="Scout or Leader name" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">Purchased By</label>
+            <input id="purchaseByInput" type="text" required placeholder="Scout or Leader name" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">Total Price ($)</label>
+            <input id="purchasePriceInput" type="number" step="0.01" min="0" required placeholder="e.g., 49.99" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+          </div>
         </div>
         <div>
           <label class="block text-sm font-medium text-slate-700 mb-1">Receipt Photo <span class="text-slate-400 font-normal">(optional)</span></label>
@@ -489,6 +501,67 @@
       </div>
       <div class="flex justify-end pt-2">
         <button type="button" onclick="closeModal('itemHistoryModal')" class="px-4 py-2 text-sm rounded-lg border border-slate-300 hover:bg-slate-100">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Finance Reimbursement Report Modal -->
+  <div id="financeReportModal" class="hidden fixed inset-0 bg-slate-900/50 flex items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-xl max-w-3xl w-full p-5 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-start justify-between gap-3 border-b border-slate-200 pb-3">
+        <div>
+          <h2 class="text-lg font-bold text-slate-900">Finance Reimbursement Report</h2>
+          <p class="text-xs text-slate-500 mt-0.5">Filter purchased items by date range for troop reimbursement</p>
+        </div>
+        <button type="button" onclick="closeModal('financeReportModal')" class="text-slate-400 hover:text-slate-600 text-lg font-bold px-2">✕</button>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-4 gap-2.5 bg-slate-50 p-3 rounded-lg border border-slate-200">
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">From Date</label>
+          <input id="financeStartDate" type="date" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm bg-white" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">To Date</label>
+          <input id="financeEndDate" type="date" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm bg-white" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">Status</label>
+          <select id="financeStatusFilter" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm bg-white">
+            <option value="Purchased">Awaiting Reimbursement</option>
+            <option value="All">All (Purchased &amp; Reimbursed)</option>
+            <option value="Reimbursed">Reimbursed Only</option>
+          </select>
+        </div>
+        <div class="flex items-end">
+          <button type="button" onclick="generateFinanceReport()" class="w-full bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-medium px-3 py-1.5 rounded-lg">Generate</button>
+        </div>
+      </div>
+
+      <div id="financeSummaryStats" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5"></div>
+
+      <div id="financeByPersonBox" class="hidden bg-sky-50 border border-sky-200 rounded-lg p-3 text-xs text-sky-900 space-y-1"></div>
+
+      <div class="border border-slate-200 rounded-lg overflow-hidden">
+        <table class="w-full text-left border-collapse text-xs sm:text-sm">
+          <thead>
+            <tr class="bg-slate-100 border-b border-slate-200 text-xs uppercase text-slate-600">
+              <th class="py-2.5 px-3">Date</th>
+              <th class="py-2.5 px-3">Item</th>
+              <th class="py-2.5 px-3">Purchased By</th>
+              <th class="py-2.5 px-3">Price</th>
+              <th class="py-2.5 px-3">Status</th>
+              <th class="py-2.5 px-3">Receipt</th>
+            </tr>
+          </thead>
+          <tbody id="financeTableBody" class="divide-y divide-slate-200"></tbody>
+        </table>
+      </div>
+
+      <div class="flex flex-wrap justify-end gap-2 pt-2">
+        <button type="button" onclick="copyFinanceReport()" class="px-3.5 py-2 text-sm rounded-lg border border-slate-300 hover:bg-slate-100 font-medium">Copy Summary</button>
+        <button type="button" onclick="window.print()" class="px-3.5 py-2 text-sm rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-medium">Print / Save PDF</button>
+        <button type="button" onclick="closeModal('financeReportModal')" class="px-3.5 py-2 text-sm rounded-lg border border-slate-300 hover:bg-slate-100">Close</button>
       </div>
     </div>
   </div>
@@ -961,7 +1034,7 @@
 
       if (wishlist.length === 0) {
         const emptyMsg = `<div class="p-6 text-center text-slate-500 text-sm">Wishlist is empty. Add items the troop needs to buy!</div>`;
-        tbody.innerHTML = `<tr><td colspan="8">${emptyMsg}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="9">${emptyMsg}</td></tr>`;
         cards.innerHTML = `<div class="bg-white rounded-xl border border-slate-200">${emptyMsg}</div>`;
         return;
       }
@@ -974,6 +1047,9 @@
           item.requested_by ? `Req: ${escapeHtml(item.requested_by)}` : "",
           item.purchased_by ? `<div class="text-xs text-sky-800 font-medium">Bought by: ${escapeHtml(item.purchased_by)}</div>` : "",
         ].filter(Boolean).join("") || "<span class='text-slate-400'>—</span>";
+        const priceStr = item.price !== null && item.price !== undefined && item.price !== ""
+          ? `$${Number(item.price).toFixed(2)}`
+          : "<span class='text-slate-400'>—</span>";
 
         return `
         <tr class="hover:bg-slate-50">
@@ -982,6 +1058,7 @@
           <td class="py-3 px-4 text-slate-700">${item.quantity}</td>
           <td class="py-3 px-4">${priorityBadge(item.priority)}</td>
           <td class="py-3 px-4">${wishlistStatusBadge(item.status)}</td>
+          <td class="py-3 px-4 font-medium text-slate-800">${priceStr}</td>
           <td class="py-3 px-4 text-slate-700">${peopleHtml}</td>
           <td class="py-3 px-4 text-slate-600 max-w-xs truncate" title="${escapeHtml(item.notes)}">${escapeHtml(item.notes) || "<span class='text-slate-400'>—</span>"}${receiptBtn}</td>
           <td class="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
@@ -994,6 +1071,9 @@
       cards.innerHTML = wishlist.map(item => {
         const receiptBtn = item.receipt_photo
           ? `<button onclick="openPhotoViewer(wishlist.find(w=>w.id===${item.id}).receipt_photo, 'Receipt: ${escapeHtml(item.name)}')" class="text-xs text-sky-700 hover:underline font-medium">[View Receipt]</button>`
+          : "";
+        const priceLine = item.price !== null && item.price !== undefined && item.price !== ""
+          ? `<p class="text-xs text-slate-700"><span class="font-medium">Price:</span> $${Number(item.price).toFixed(2)}</p>`
           : "";
         return `
         <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-2">
@@ -1009,6 +1089,7 @@
           </div>
           ${item.requested_by ? `<p class="text-xs text-slate-600"><span class="font-medium">Requested by:</span> ${escapeHtml(item.requested_by)}</p>` : ""}
           ${item.purchased_by ? `<p class="text-xs text-sky-800"><span class="font-medium">Purchased by:</span> ${escapeHtml(item.purchased_by)}</p>` : ""}
+          ${priceLine}
           ${item.notes || receiptBtn ? `<p class="text-xs text-slate-600 bg-slate-50 p-2 rounded-lg border border-slate-100">${escapeHtml(item.notes || "")} ${receiptBtn}</p>` : ""}
           ${adminPassword ? `<div class="flex flex-wrap gap-2 pt-1">${wishlistActionsHtml(item)}</div>` : ""}
         </div>
@@ -1054,6 +1135,7 @@
       document.getElementById("purchaseItemId").value = item.id;
       document.getElementById("purchaseItemName").textContent = `${item.name} (×${item.quantity})`;
       document.getElementById("purchaseByInput").value = item.purchased_by || "";
+      document.getElementById("purchasePriceInput").value = item.price !== null && item.price !== undefined ? item.price : "";
       document.getElementById("purchaseReceiptInput").value = "";
       document.getElementById("purchaseReceiptData").value = "";
       document.getElementById("purchaseReceiptPreview").classList.add("hidden");
@@ -1065,8 +1147,10 @@
     async function submitPurchaseForm(e) {
       e.preventDefault();
       const id = document.getElementById("purchaseItemId").value;
+      const priceVal = document.getElementById("purchasePriceInput").value;
       const payload = {
         purchased_by: document.getElementById("purchaseByInput").value.trim(),
+        price: priceVal !== "" ? parseFloat(priceVal) : null,
         receipt_photo: document.getElementById("purchaseReceiptData").value,
         add_to_inventory: document.getElementById("purchaseAddToInventory").checked,
       };
@@ -1099,6 +1183,138 @@
       const data = await res.json();
       if (!res.ok) return alert(data.error || "Failed to mark as reimbursed");
       await fetchWishlist();
+    }
+
+    // Finance Reimbursement Report
+    let currentFinanceRows = [];
+
+    function openFinanceReportModal() {
+      const today = new Date();
+      const thirtyDaysAgo = new Date(today);
+      thirtyDaysAgo.setDate(today.getDate() - 30);
+      if (!document.getElementById("financeStartDate").value) {
+        document.getElementById("financeStartDate").value = thirtyDaysAgo.toISOString().slice(0, 10);
+      }
+      if (!document.getElementById("financeEndDate").value) {
+        document.getElementById("financeEndDate").value = today.toISOString().slice(0, 10);
+      }
+      openModal("financeReportModal");
+      generateFinanceReport();
+    }
+
+    async function generateFinanceReport() {
+      const start = document.getElementById("financeStartDate").value;
+      const end = document.getElementById("financeEndDate").value;
+      const status = document.getElementById("financeStatusFilter").value;
+      const params = new URLSearchParams();
+      if (start) params.set("start", start);
+      if (end) params.set("end", end);
+      if (status) params.set("status", status);
+
+      try {
+        const res = await fetch(`${API_BASE}/api/wishlist/finance-report?${params.toString()}`);
+        const rows = await res.json();
+        if (!res.ok) return alert(rows.error || "Failed to generate finance report");
+        currentFinanceRows = rows;
+
+        const totalAll = rows.reduce((sum, r) => sum + (Number(r.price) || 0), 0);
+        const totalOwed = rows.filter(r => r.status === "Purchased").reduce((sum, r) => sum + (Number(r.price) || 0), 0);
+        const totalReimbursed = rows.filter(r => r.status === "Reimbursed").reduce((sum, r) => sum + (Number(r.price) || 0), 0);
+
+        document.getElementById("financeSummaryStats").innerHTML = `
+          <div class="bg-slate-50 p-2.5 rounded-lg border border-slate-200">
+            <p class="text-[11px] text-slate-500 uppercase font-semibold">Total Spend (${rows.length} items)</p>
+            <p class="text-xl font-bold text-slate-800">$${totalAll.toFixed(2)}</p>
+          </div>
+          <div class="bg-amber-50 p-2.5 rounded-lg border border-amber-200">
+            <p class="text-[11px] text-amber-700 uppercase font-semibold">Awaiting Reimbursement</p>
+            <p class="text-xl font-bold text-amber-700">$${totalOwed.toFixed(2)}</p>
+          </div>
+          <div class="bg-emerald-50 p-2.5 rounded-lg border border-emerald-200">
+            <p class="text-[11px] text-emerald-700 uppercase font-semibold">Already Reimbursed</p>
+            <p class="text-xl font-bold text-emerald-700">$${totalReimbursed.toFixed(2)}</p>
+          </div>
+        `;
+
+        const byPerson = {};
+        for (const r of rows) {
+          const person = r.purchased_by || "Unknown";
+          if (!byPerson[person]) byPerson[person] = { total: 0, owed: 0 };
+          const amt = Number(r.price) || 0;
+          byPerson[person].total += amt;
+          if (r.status === "Purchased") byPerson[person].owed += amt;
+        }
+        const personEntries = Object.entries(byPerson);
+        const byPersonBox = document.getElementById("financeByPersonBox");
+        if (personEntries.length > 0) {
+          byPersonBox.classList.remove("hidden");
+          byPersonBox.innerHTML = `<div class="font-semibold uppercase text-[11px] text-sky-800 mb-1">Reimbursement Breakdown by Purchaser</div>` +
+            personEntries.map(([name, vals]) =>
+              `<div><strong>${escapeHtml(name)}:</strong> $${vals.owed.toFixed(2)} owed (total spent: $${vals.total.toFixed(2)})</div>`
+            ).join("");
+        } else {
+          byPersonBox.classList.add("hidden");
+        }
+
+        const tbody = document.getElementById("financeTableBody");
+        if (rows.length === 0) {
+          tbody.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-slate-500 text-sm">No purchased items found in this date range.</td></tr>`;
+        } else {
+          tbody.innerHTML = rows.map(r => {
+            const pDate = r.purchased_at ? new Date(r.purchased_at).toLocaleDateString() : "—";
+            const priceStr = r.price !== null && r.price !== undefined ? `$${Number(r.price).toFixed(2)}` : "—";
+            const receiptBtn = r.receipt_photo
+              ? `<button onclick="openPhotoViewer(currentFinanceRows.find(x=>x.id===${r.id}).receipt_photo, 'Receipt: ${escapeHtml(r.name)}')" class="text-xs text-sky-700 hover:underline font-medium">[View]</button>`
+              : `<span class="text-slate-400">—</span>`;
+            return `
+              <tr>
+                <td class="py-2.5 px-3 text-slate-600">${pDate}</td>
+                <td class="py-2.5 px-3 font-medium text-slate-900">${escapeHtml(r.name)} <span class="text-xs text-slate-500 font-normal">×${r.quantity}</span></td>
+                <td class="py-2.5 px-3 text-slate-700">${escapeHtml(r.purchased_by || "—")}</td>
+                <td class="py-2.5 px-3 font-medium text-slate-900">${priceStr}</td>
+                <td class="py-2.5 px-3">${wishlistStatusBadge(r.status)}</td>
+                <td class="py-2.5 px-3">${receiptBtn}</td>
+              </tr>
+            `;
+          }).join("");
+        }
+      } catch (err) {
+        alert("Failed to load finance report.");
+      }
+    }
+
+    async function copyFinanceReport() {
+      const start = document.getElementById("financeStartDate").value || "Start";
+      const end = document.getElementById("financeEndDate").value || "Today";
+      const totalOwed = currentFinanceRows
+        .filter(r => r.status === "Purchased")
+        .reduce((sum, r) => sum + (Number(r.price) || 0), 0);
+
+      const byPerson = {};
+      for (const r of currentFinanceRows) {
+        if (r.status !== "Purchased") continue;
+        const p = r.purchased_by || "Unknown";
+        byPerson[p] = (byPerson[p] || 0) + (Number(r.price) || 0);
+      }
+
+      const lines = [
+        `Troop Gear Finance Reimbursement Report (${start} to ${end})`,
+        `Total Awaiting Reimbursement: $${totalOwed.toFixed(2)}`,
+        ...Object.entries(byPerson).map(([name, amt]) => `  - Reimburse ${name}: $${amt.toFixed(2)}`),
+        "---",
+        ...currentFinanceRows.map(r => {
+          const d = r.purchased_at ? new Date(r.purchased_at).toLocaleDateString() : "—";
+          const p = r.price !== null && r.price !== undefined ? `$${Number(r.price).toFixed(2)}` : "N/A";
+          return `- ${d} | ${r.name} (×${r.quantity}) | Purchased by: ${r.purchased_by || "—"} | Price: ${p} | Status: ${r.status}`;
+        }),
+      ];
+
+      try {
+        await navigator.clipboard.writeText(lines.join("\n"));
+        alert("Finance report copied to clipboard!");
+      } catch {
+        alert("Could not copy automatically. Use Print / Save PDF instead.");
+      }
     }
 
     // Camping Trips
