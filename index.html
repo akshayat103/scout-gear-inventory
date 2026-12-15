@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Scout Troop Gear Inventory</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+  <!-- Header -->
+  <header class="bg-emerald-800 text-white shadow-md">
+    <div class="max-w-6xl mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h1 class="text-xl sm:text-2xl font-bold tracking-tight">Troop Gear Inventory</h1>
+        <p class="text-emerald-200 text-xs sm:text-sm">Camping Equipment &amp; Quartermaster Tracker</p>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="addGearBtn" onclick="openGearModal()" class="hidden bg-amber-500 hover:bg-amber-600 text-slate-900 font-semibold px-3 py-2 rounded-lg text-sm transition">
+          + Add Gear
+        </button>
+        <button id="adminToggleBtn" onclick="toggleAdminMode()" class="bg-emerald-700 hover:bg-emerald-600 border border-emerald-500 px-3 py-2 rounded-lg text-sm font-medium transition">
+          Quartermaster Login
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 py-6 space-y-5">
+    <!-- Summary Stats -->
+    <section class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div class="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm">
+        <p class="text-xs text-slate-500 uppercase font-semibold">Total Items</p>
+        <p id="statTotal" class="text-2xl font-bold text-slate-800 mt-0.5">-</p>
+      </div>
+      <div class="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm">
+        <p class="text-xs text-emerald-700 uppercase font-semibold">Available</p>
+        <p id="statAvailable" class="text-2xl font-bold text-emerald-700 mt-0.5">-</p>
+      </div>
+      <div class="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm">
+        <p class="text-xs text-amber-700 uppercase font-semibold">Checked Out</p>
+        <p id="statCheckedOut" class="text-2xl font-bold text-amber-600 mt-0.5">-</p>
+      </div>
+      <div class="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm">
+        <p class="text-xs text-rose-700 uppercase font-semibold">Needs Repair</p>
+        <p id="statNeedsRepair" class="text-2xl font-bold text-rose-600 mt-0.5">-</p>
+      </div>
+    </section>
+
+    <!-- Search & Filters -->
+    <section class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col sm:flex-row gap-3">
+      <input
+        id="searchInput"
+        type="text"
+        placeholder="Search gear, scout name, or notes..."
+        oninput="renderInventory()"
+        class="flex-1 border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600"
+      />
+      <select id="categoryFilter" onchange="renderInventory()" class="border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
+        <option value="All">All Categories</option>
+        <option value="Tents">Tents</option>
+        <option value="Cooking">Cooking</option>
+        <option value="First Aid">First Aid</option>
+        <option value="Tools">Tools</option>
+        <option value="Other">Other</option>
+      </select>
+      <select id="statusFilter" onchange="renderInventory()" class="border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
+        <option value="All">All Statuses</option>
+        <option value="Available">Available</option>
+        <option value="Checked Out">Checked Out</option>
+        <option value="Needs Repair">Needs Repair</option>
+      </select>
+    </section>
+
+    <!-- Loading / Error Banner -->
+    <div id="statusBanner" class="hidden rounded-xl p-4 text-sm font-medium"></div>
+
+    <!-- Desktop Table -->
+    <section class="hidden md:block bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      <table class="w-full text-left border-collapse">
+        <thead>
+          <tr class="bg-slate-100 border-b border-slate-200 text-xs uppercase text-slate-600">
+            <th class="py-3 px-4">Item Name</th>
+            <th class="py-3 px-4">Category</th>
+            <th class="py-3 px-4">Status</th>
+            <th class="py-3 px-4">Checked Out By</th>
+            <th class="py-3 px-4">Condition Notes</th>
+            <th class="py-3 px-4 text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody id="desktopTableBody" class="divide-y divide-slate-200 text-sm"></tbody>
+      </table>
+    </section>
+
+    <!-- Mobile Cards -->
+    <section id="mobileCards" class="md:hidden space-y-3"></section>
+  </main>
+
+  <!-- Check Out Modal -->
+  <div id="checkoutModal" class="hidden fixed inset-0 bg-slate-900/50 flex items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-xl max-w-md w-full p-5 shadow-xl space-y-4">
+      <h2 class="text-lg font-bold">Check Out Gear</h2>
+      <p class="text-sm text-slate-600">Checking out: <strong id="checkoutItemName" class="text-slate-900"></strong></p>
+      <form id="checkoutForm" onsubmit="submitCheckout(event)" class="space-y-4">
+        <input type="hidden" id="checkoutItemId" />
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Scout or Leader Name</label>
+          <input id="checkoutNameInput" type="text" required placeholder="e.g., Alex Rivera" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+        </div>
+        <div class="flex justify-end gap-2">
+          <button type="button" onclick="closeModal('checkoutModal')" class="px-4 py-2 text-sm rounded-lg border border-slate-300 hover:bg-slate-100">Cancel</button>
+          <button type="submit" class="px-4 py-2 text-sm rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-medium">Confirm Check Out</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Return Modal -->
+  <div id="returnModal" class="hidden fixed inset-0 bg-slate-900/50 flex items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-xl max-w-md w-full p-5 shadow-xl space-y-4">
+      <h2 class="text-lg font-bold">Return Gear</h2>
+      <p class="text-sm text-slate-600">
+        Returning: <strong id="returnItemName" class="text-slate-900"></strong>
+        <span id="returnBorrower" class="block text-xs text-slate-500 mt-0.5"></span>
+      </p>
+      <form id="returnForm" onsubmit="submitReturn(event)" class="space-y-4">
+        <input type="hidden" id="returnItemId" />
+        <label class="flex items-center gap-2.5 p-3 rounded-lg border border-rose-200 bg-rose-50 cursor-pointer">
+          <input id="returnNeedsRepair" type="checkbox" class="w-4 h-4 text-rose-600 rounded" />
+          <span class="text-sm font-medium text-rose-900">Flag as "Needs Repair" (wet, damaged, or missing parts)</span>
+        </label>
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Condition Notes</label>
+          <textarea id="returnNotes" rows="3" placeholder="e.g., Tent fly is damp, needs airing out..." class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600"></textarea>
+        </div>
+        <div class="flex justify-end gap-2">
+          <button type="button" onclick="closeModal('returnModal')" class="px-4 py-2 text-sm rounded-lg border border-slate-300 hover:bg-slate-100">Cancel</button>
+          <button type="submit" class="px-4 py-2 text-sm rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-medium">Complete Return</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Quartermaster Login Modal -->
+  <div id="adminModal" class="hidden fixed inset-0 bg-slate-900/50 flex items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-xl max-w-sm w-full p-5 shadow-xl space-y-4">
+      <h2 class="text-lg font-bold">Quartermaster Admin Mode</h2>
+      <p class="text-sm text-slate-600">Enter the troop Quartermaster password to add, edit, or delete gear.</p>
+      <form onsubmit="submitAdminLogin(event)" class="space-y-4">
+        <div>
+          <input id="adminPasswordInput" type="password" required placeholder="Password" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+          <p id="adminError" class="hidden text-xs text-rose-600 mt-1"></p>
+        </div>
+        <div class="flex justify-end gap-2">
+          <button type="button" onclick="closeModal('adminModal')" class="px-4 py-2 text-sm rounded-lg border border-slate-300 hover:bg-slate-100">Cancel</button>
+          <button type="submit" class="px-4 py-2 text-sm rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-medium">Unlock</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Add / Edit Gear Modal (Admin) -->
+  <div id="gearModal" class="hidden fixed inset-0 bg-slate-900/50 flex items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-xl max-w-md w-full p-5 shadow-xl space-y-4">
+      <h2 id="gearModalTitle" class="text-lg font-bold">Add New Gear</h2>
+      <form onsubmit="submitGearForm(event)" class="space-y-3">
+        <input type="hidden" id="gearId" />
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Item Name</label>
+          <input id="gearName" type="text" required placeholder="e.g., 4-Person Dome Tent #3" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">Category</label>
+            <select id="gearCategory" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
+              <option value="Tents">Tents</option>
+              <option value="Cooking">Cooking</option>
+              <option value="First Aid">First Aid</option>
+              <option value="Tools">Tools</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">Status</label>
+            <select id="gearStatus" onchange="toggleCheckedOutByField()" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
+              <option value="Available">Available</option>
+              <option value="Checked Out">Checked Out</option>
+              <option value="Needs Repair">Needs Repair</option>
+            </select>
+          </div>
+        </div>
+        <div id="gearCheckedOutByWrapper" class="hidden">
+          <label class="block text-sm font-medium text-slate-700 mb-1">Checked Out By</label>
+          <input id="gearCheckedOutBy" type="text" placeholder="Scout or Leader name" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Condition Notes</label>
+          <textarea id="gearNotes" rows="3" placeholder="Optional notes about condition or missing parts..." class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"></textarea>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeModal('gearModal')" class="px-4 py-2 text-sm rounded-lg border border-slate-300 hover:bg-slate-100">Cancel</button>
+          <button type="submit" class="px-4 py-2 text-sm rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-medium">Save Gear</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    // Replace with your deployed Render backend URL
+    const PRODUCTION_API_URL = "https://YOUR-RENDER-SERVICE.onrender.com";
+    const API_BASE =
+      window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1"
+        ? "http://localhost:3000"
+        : PRODUCTION_API_URL;
+
+    let inventory = [];
+    let adminPassword = sessionStorage.getItem("qm_password") || "";
+
+    // Initialize
+    document.addEventListener("DOMContentLoaded", () => {
+      updateAdminUI();
+      fetchInventory();
+    });
+
+    function showBanner(message, type = "info") {
+      const banner = document.getElementById("statusBanner");
+      banner.textContent = message;
+      banner.className = "rounded-xl p-4 text-sm font-medium ";
+      if (type === "error") {
+        banner.className += "bg-rose-100 text-rose-800 border border-rose-200";
+      } else {
+        banner.className += "bg-sky-100 text-sky-800 border border-sky-200";
+      }
+      banner.classList.remove("hidden");
+    }
+
+    function hideBanner() {
+      document.getElementById("statusBanner").classList.add("hidden");
+    }
+
+    async function fetchInventory() {
+      showBanner("Loading gear inventory (free-tier backend may take ~30s to wake up)...", "info");
+      try {
+        const res = await fetch(`${API_BASE}/api/gear`);
+        if (!res.ok) throw new Error("Failed to fetch inventory");
+        inventory = await res.json();
+        hideBanner();
+        updateStats();
+        renderInventory();
+      } catch (err) {
+        showBanner("Could not connect to the backend API. Check API_BASE URL or server status.", "error");
+      }
+    }
+
+    function updateStats() {
+      document.getElementById("statTotal").textContent = inventory.length;
+      document.getElementById("statAvailable").textContent = inventory.filter(i => i.status === "Available").length;
+      document.getElementById("statCheckedOut").textContent = inventory.filter(i => i.status === "Checked Out").length;
+      document.getElementById("statNeedsRepair").textContent = inventory.filter(i => i.status === "Needs Repair").length;
+    }
+
+    function statusBadge(status) {
+      const styles = {
+        "Available": "bg-emerald-100 text-emerald-800 border-emerald-200",
+        "Checked Out": "bg-amber-100 text-amber-800 border-amber-200",
+        "Needs Repair": "bg-rose-100 text-rose-800 border-rose-200",
+      };
+      return `<span class="inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold border ${styles[status] || "bg-slate-100 text-slate-700"}">${escapeHtml(status)}</span>`;
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function renderInventory() {
+      const q = document.getElementById("searchInput").value.toLowerCase().trim();
+      const cat = document.getElementById("categoryFilter").value;
+      const stat = document.getElementById("statusFilter").value;
+
+      const filtered = inventory.filter(item => {
+        const matchesCat = cat === "All" || item.category === cat;
+        const matchesStat = stat === "All" || item.status === stat;
+        const matchesQuery =
+          !q ||
+          item.name.toLowerCase().includes(q) ||
+          (item.checked_out_by || "").toLowerCase().includes(q) ||
+          (item.condition_notes || "").toLowerCase().includes(q);
+        return matchesCat && matchesStat && matchesQuery;
+      });
+
+      const tbody = document.getElementById("desktopTableBody");
+      const cards = document.getElementById("mobileCards");
+
+      if (filtered.length === 0) {
+        const emptyMsg = `<div class="p-8 text-center text-slate-500 text-sm">No gear matches your filters.</div>`;
+        tbody.innerHTML = `<tr><td colspan="6">${emptyMsg}</td></tr>`;
+        cards.innerHTML = `<div class="bg-white rounded-xl border border-slate-200">${emptyMsg}</div>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(item => `
+        <tr class="hover:bg-slate-50">
+          <td class="py-3 px-4 font-medium text-slate-900">${escapeHtml(item.name)}</td>
+          <td class="py-3 px-4 text-slate-600">${escapeHtml(item.category)}</td>
+          <td class="py-3 px-4">${statusBadge(item.status)}</td>
+          <td class="py-3 px-4 text-slate-700">${escapeHtml(item.checked_out_by) || "<span class='text-slate-400'>—</span>"}</td>
+          <td class="py-3 px-4 text-slate-600 max-w-xs truncate" title="${escapeHtml(item.condition_notes)}">${escapeHtml(item.condition_notes) || "<span class='text-slate-400'>—</span>"}</td>
+          <td class="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
+            ${actionButtonsHtml(item)}
+          </td>
+        </tr>
+      `).join("");
+
+      cards.innerHTML = filtered.map(item => `
+        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-2.5">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <h3 class="font-semibold text-slate-900">${escapeHtml(item.name)}</h3>
+              <p class="text-xs text-slate-500">${escapeHtml(item.category)}</p>
+            </div>
+            ${statusBadge(item.status)}
+          </div>
+          ${item.checked_out_by ? `<p class="text-sm text-slate-700"><span class="font-medium">Checked out by:</span> ${escapeHtml(item.checked_out_by)}</p>` : ""}
+          ${item.condition_notes ? `<p class="text-xs text-slate-600 bg-slate-50 p-2 rounded-lg border border-slate-100">${escapeHtml(item.condition_notes)}</p>` : ""}
+          <div class="flex flex-wrap gap-2 pt-1">
+            ${actionButtonsHtml(item)}
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function actionButtonsHtml(item) {
+      let btns = [];
+      if (item.status === "Available") {
+        btns.push(`<button onclick="openCheckoutModal(${item.id})" class="px-2.5 py-1.5 text-xs font-medium rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white">Check Out</button>`);
+      } else if (item.status === "Checked Out") {
+        btns.push(`<button onclick="openReturnModal(${item.id})" class="px-2.5 py-1.5 text-xs font-medium rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-900">Return</button>`);
+      }
+
+      if (adminPassword) {
+        btns.push(`<button onclick="openGearModal(${item.id})" class="px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-300 hover:bg-slate-100 text-slate-700">Edit</button>`);
+        btns.push(`<button onclick="deleteGear(${item.id})" class="px-2.5 py-1.5 text-xs font-medium rounded-lg border border-rose-200 hover:bg-rose-50 text-rose-700">Delete</button>`);
+      }
+      return btns.join("");
+    }
+
+    // Modal Helpers
+    function openModal(id) { document.getElementById(id).classList.remove("hidden"); }
+    function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
+
+    // Check Out Workflow
+    function openCheckoutModal(id) {
+      const item = inventory.find(i => i.id === id);
+      if (!item) return;
+      document.getElementById("checkoutItemId").value = item.id;
+      document.getElementById("checkoutItemName").textContent = item.name;
+      document.getElementById("checkoutNameInput").value = "";
+      openModal("checkoutModal");
+      document.getElementById("checkoutNameInput").focus();
+    }
+
+    async function submitCheckout(e) {
+      e.preventDefault();
+      const id = document.getElementById("checkoutItemId").value;
+      const checked_out_by = document.getElementById("checkoutNameInput").value.trim();
+      const res = await fetch(`${API_BASE}/api/gear/${id}/checkout`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ checked_out_by }),
+      });
+      const data = await res.json();
+      if (!res.ok) return alert(data.error || "Check out failed");
+      closeModal("checkoutModal");
+      await fetchInventory();
+    }
+
+    // Return Workflow
+    function openReturnModal(id) {
+      const item = inventory.find(i => i.id === id);
+      if (!item) return;
+      document.getElementById("returnItemId").value = item.id;
+      document.getElementById("returnItemName").textContent = item.name;
+      document.getElementById("returnBorrower").textContent = item.checked_out_by ? `Checked out by ${item.checked_out_by}` : "";
+      document.getElementById("returnNeedsRepair").checked = false;
+      document.getElementById("returnNotes").value = item.condition_notes || "";
+      openModal("returnModal");
+    }
+
+    async function submitReturn(e) {
+      e.preventDefault();
+      const id = document.getElementById("returnItemId").value;
+      const needs_repair = document.getElementById("returnNeedsRepair").checked;
+      const condition_notes = document.getElementById("returnNotes").value.trim();
+      const res = await fetch(`${API_BASE}/api/gear/${id}/return`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ needs_repair, condition_notes }),
+      });
+      const data = await res.json();
+      if (!res.ok) return alert(data.error || "Return failed");
+      closeModal("returnModal");
+      await fetchInventory();
+    }
+
+    // Quartermaster Admin Mode
+    function updateAdminUI() {
+      const btn = document.getElementById("adminToggleBtn");
+      const addBtn = document.getElementById("addGearBtn");
+      if (adminPassword) {
+        btn.textContent = "Exit Quartermaster";
+        addBtn.classList.remove("hidden");
+      } else {
+        btn.textContent = "Quartermaster Login";
+        addBtn.classList.add("hidden");
+      }
+      renderInventory();
+    }
+
+    function toggleAdminMode() {
+      if (adminPassword) {
+        adminPassword = "";
+        sessionStorage.removeItem("qm_password");
+        updateAdminUI();
+      } else {
+        document.getElementById("adminError").classList.add("hidden");
+        document.getElementById("adminPasswordInput").value = "";
+        openModal("adminModal");
+        document.getElementById("adminPasswordInput").focus();
+      }
+    }
+
+    async function submitAdminLogin(e) {
+      e.preventDefault();
+      const pwd = document.getElementById("adminPasswordInput").value;
+      const errEl = document.getElementById("adminError");
+      const res = await fetch(`${API_BASE}/api/admin/verify`, {
+        method: "POST",
+        headers: { "x-admin-password": pwd },
+      });
+      if (res.ok) {
+        adminPassword = pwd;
+        sessionStorage.setItem("qm_password", pwd);
+        closeModal("adminModal");
+        updateAdminUI();
+      } else {
+        errEl.textContent = "Incorrect password.";
+        errEl.classList.remove("hidden");
+      }
+    }
+
+    // Add / Edit / Delete Gear (Admin)
+    function toggleCheckedOutByField() {
+      const status = document.getElementById("gearStatus").value;
+      const wrapper = document.getElementById("gearCheckedOutByWrapper");
+      wrapper.classList.toggle("hidden", status !== "Checked Out");
+    }
+
+    function openGearModal(id = null) {
+      const item = id ? inventory.find(i => i.id === id) : null;
+      document.getElementById("gearModalTitle").textContent = item ? "Edit Gear" : "Add New Gear";
+      document.getElementById("gearId").value = item ? item.id : "";
+      document.getElementById("gearName").value = item ? item.name : "";
+      document.getElementById("gearCategory").value = item ? item.category : "Tents";
+      document.getElementById("gearStatus").value = item ? item.status : "Available";
+      document.getElementById("gearCheckedOutBy").value = item ? (item.checked_out_by || "") : "";
+      document.getElementById("gearNotes").value = item ? (item.condition_notes || "") : "";
+      toggleCheckedOutByField();
+      openModal("gearModal");
+    }
+
+    async function submitGearForm(e) {
+      e.preventDefault();
+      const id = document.getElementById("gearId").value;
+      const payload = {
+        name: document.getElementById("gearName").value.trim(),
+        category: document.getElementById("gearCategory").value,
+        status: document.getElementById("gearStatus").value,
+        checked_out_by: document.getElementById("gearCheckedOutBy").value.trim(),
+        condition_notes: document.getElementById("gearNotes").value.trim(),
+      };
+
+      const url = id ? `${API_BASE}/api/gear/${id}` : `${API_BASE}/api/gear`;
+      const method = id ? "PUT" : "POST";
+
+      const res = await fetch(url, {
+        method,
+        headers: {
+          "Content-Type": "application/json",
+          "x-admin-password": adminPassword,
+        },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) return alert(data.error || "Failed to save gear");
+      closeModal("gearModal");
+      await fetchInventory();
+    }
+
+    async function deleteGear(id) {
+      const item = inventory.find(i => i.id === id);
+      if (!item || !confirm(`Delete "${item.name}" from inventory?`)) return;
+
+      const res = await fetch(`${API_BASE}/api/gear/${id}`, {
+        method: "DELETE",
+        headers: { "x-admin-password": adminPassword },
+      });
+      const data = await res.json();
+      if (!res.ok) return alert(data.error || "Failed to delete gear");
+      await fetchInventory();
+    }
+  </script>
+</body>
+</html>
