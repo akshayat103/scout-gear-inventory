@@ -187,19 +187,26 @@ app.post("/api/gear", requireAdmin, async (req, res) => {
     category === "Tents" && req.body.tent_capacity
       ? parseInt(req.body.tent_capacity, 10)
       : null;
+  const rawCount = parseInt(req.body.count, 10);
+  const count = Number.isFinite(rawCount) && rawCount >= 1 ? Math.min(rawCount, 50) : 1;
 
   if (!name) {
     return res.status(400).json({ error: "Item name is required." });
   }
 
   try {
-    const { rows } = await pool.query(
-      `INSERT INTO gear (name, category, status, checked_out_by, condition_notes, tent_type, tent_capacity)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
-       RETURNING *`,
-      [name, category, status, checkedOutBy, conditionNotes, tentType, tentCapacity]
-    );
-    res.status(201).json(rows[0]);
+    const created = [];
+    for (let i = 1; i <= count; i++) {
+      const itemName = count > 1 ? `${name} #${i}` : name;
+      const { rows } = await pool.query(
+        `INSERT INTO gear (name, category, status, checked_out_by, condition_notes, tent_type, tent_capacity)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         RETURNING *`,
+        [itemName, category, status, checkedOutBy, conditionNotes, tentType, tentCapacity]
+      );
+      created.push(rows[0]);
+    }
+    res.status(201).json(count === 1 ? created[0] : created);
   } catch (err) {
     console.error("POST /api/gear error:", err);
     res.status(500).json({ error: "Failed to add gear item." });
