@@ -46,8 +46,17 @@ async function initDb() {
       updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
     );
 
+    CREATE TABLE IF NOT EXISTS trips (
+      id SERIAL PRIMARY KEY,
+      name VARCHAR(255) NOT NULL,
+      trip_date VARCHAR(50) DEFAULT '',
+      notes TEXT DEFAULT '',
+      created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+    );
+
     ALTER TABLE gear ADD COLUMN IF NOT EXISTS tent_type VARCHAR(50) DEFAULT '';
     ALTER TABLE gear ADD COLUMN IF NOT EXISTS tent_capacity INTEGER;
+    ALTER TABLE gear ADD COLUMN IF NOT EXISTS trip_id INTEGER REFERENCES trips(id) ON DELETE SET NULL;
     ALTER TABLE gear DROP CONSTRAINT IF EXISTS gear_category_check;
     ALTER TABLE gear ADD CONSTRAINT gear_category_check CHECK (category IN ('Tents', 'Stove', 'Cooking', 'First Aid', 'Tools', 'Other'));
 
@@ -105,7 +114,10 @@ app.post("/api/admin/verify", requireAdmin, (req, res) => {
 app.get("/api/gear", async (req, res) => {
   try {
     const { rows } = await pool.query(
-      "SELECT * FROM gear ORDER BY name ASC, id ASC"
+      `SELECT g.*, t.name AS trip_name
+       FROM gear g
+       LEFT JOIN trips t ON g.trip_id = t.id
+       ORDER BY g.name ASC, g.id ASC`
     );
     res.json(rows);
   } catch (err) {
@@ -167,6 +179,7 @@ app.post("/api/gear/:id/return", async (req, res) => {
       `UPDATE gear
        SET status = $1,
            checked_out_by = '',
+           trip_id = NULL,
            condition_notes = $2,
            updated_at = CURRENT_TIMESTAMP
        WHERE id = $3
@@ -382,6 +395,113 @@ app.delete("/api/wishlist/:id", requireAdmin, async (req, res) => {
   } catch (err) {
     console.error("DELETE /api/wishlist/:id error:", err);
     res.status(500).json({ error: "Failed to delete wishlist item." });
+  }
+});
+
+// GET all trips
+app.get("/api/trips", async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      "SELECT * FROM trips ORDER BY id DESC"
+    );
+    res.json(rows);
+  } catch (err) {
+    console.error("GET /api/trips error:", err);
+    res.status(500).json({ error: "Failed to load trips." });
+  }
+});
+
+// POST create a new trip (and optionally lend gear)
+app.post("/api/trips", async (req, res) => {
+  const name = (req.body.name || "").trim();
+  const tripDate = (req.body.trip_date || "").trim();
+  const notes = (req.body.notes || "").trim();
+  const gearIds = Array.isArray(req.body.gear_ids) ? req.body.gear_ids : [];
+  const checkedOutBy = (req.body.checked_out_by || "").trim() || name;
+
+  if (!name) {
+    return res.status(400).json({ error: "Trip name is required." });
+  }
+
+  try {
+    const { rows } = await pool.query(
+      `INSERT INTO trips (name, trip_date, notes)
+       VALUES ($1, $2, $3)
+       RETURNING *`,
+      [name, tripDate, notes]
+    );
+    const trip = rows[0];
+
+    if (gearIds.length > 0) {
+      await pool.query(
+        `UPDATE gear
+         SET status = 'Checked Out',
+             checked_out_by = $1,
+             trip_id = $2,
+             updated_at = CURRENT_TIMESTAMP
+         WHERE id = ANY($3::int[]) AND status = 'Available'`,
+        [checkedOutBy, trip.id, gearIds]
+      );
+    }
+
+    res.status(201).json(trip);
+  } catch (err) {
+    console.error("POST /api/trips error:", err);
+    res.status(500).json({ error: "Failed to create trip." });
+  }
+});
+
+// POST lend available gear to an existing trip
+app.post("/api/trips/:id/lend", async (req, res) => {
+  const { id } = req.params;
+  const gearIds = Array.isArray(req.body.gear_ids) ? req.body.gear_ids : [];
+  const checkedOutByInput = (req.body.checked_out_by || "").trim();
+
+  if (gearIds.length === 0) {
+    return res.status(400).json({ error: "Select at least one available gear item." });
+  }
+
+  try {
+    const tripRes = await pool.query("SELECT * FROM trips WHERE id = $1", [id]);
+    if (tripRes.rows.length === 0) {
+      return res.status(404).json({ error: "Trip not found." });
+    }
+    const trip = tripRes.rows[0];
+    const checkedOutBy = checkedOutByInput || trip.name;
+
+    const { rows } = await pool.query(
+      `UPDATE gear
+       SET status = 'Checked Out',
+           checked_out_by = $1,
+           trip_id = $2,
+           updated_at = CURRENT_TIMESTAMP
+       WHERE id = ANY($3::int[]) AND status = 'Available'
+       RETURNING *`,
+      [checkedOutBy, trip.id, gearIds]
+    );
+
+    res.json({ trip, lent_count: rows.length, items: rows });
+  } catch (err) {
+    console.error("POST /api/trips/:id/lend error:", err);
+    res.status(500).json({ error: "Failed to lend gear to trip." });
+  }
+});
+
+// DELETE a trip (Quartermaster Admin only)
+app.delete("/api/trips/:id", requireAdmin, async (req, res) => {
+  const { id } = req.params;
+  try {
+    const { rows } = await pool.query(
+      "DELETE FROM trips WHERE id = $1 RETURNING id",
+      [id]
+    );
+    if (rows.length === 0) {
+      return res.status(404).json({ error: "Trip not found." });
+    }
+    res.json({ deleted: true, id: rows[0].id });
+  } catch (err) {
+    console.error("DELETE /api/trips/:id error:", err);
+    res.status(500).json({ error: "Failed to delete trip." });
   }
 });
 

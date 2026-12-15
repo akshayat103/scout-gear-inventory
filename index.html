@@ -95,6 +95,26 @@
     <!-- Mobile Cards -->
     <section id="mobileCards" class="md:hidden space-y-3"></section>
 
+    <!-- Trips Section -->
+    <section class="pt-4 border-t border-slate-200 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-bold text-slate-800">Camping Trips</h2>
+          <p class="text-xs text-slate-500">Create a trip or pick an existing trip to lend available gear</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="openTripModal('existing')" class="border border-emerald-700 text-emerald-800 hover:bg-emerald-50 text-sm font-medium px-3 py-2 rounded-lg transition">
+            Lend to Existing Trip
+          </button>
+          <button onclick="openTripModal('new')" class="bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-medium px-3.5 py-2 rounded-lg transition">
+            + New Trip
+          </button>
+        </div>
+      </div>
+
+      <div id="tripsGrid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+    </section>
+
     <!-- Wishlist Section -->
     <section class="pt-4 border-t border-slate-200 space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-3">
@@ -261,6 +281,62 @@
     </div>
   </div>
 
+  <!-- Trip / Lend Gear Modal -->
+  <div id="tripModal" class="hidden fixed inset-0 bg-slate-900/50 flex items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-xl max-w-lg w-full p-5 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto">
+      <h2 class="text-lg font-bold">Lend Gear for a Trip</h2>
+      <form onsubmit="submitTripForm(event)" class="space-y-4">
+        <div class="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-lg">
+          <button type="button" id="tripModeNewBtn" onclick="setTripModalMode('new')" class="py-1.5 text-sm font-medium rounded-md bg-white shadow-sm text-slate-900">Create New Trip</button>
+          <button type="button" id="tripModeExistingBtn" onclick="setTripModalMode('existing')" class="py-1.5 text-sm font-medium rounded-md text-slate-600">Existing Trip</button>
+        </div>
+        <input type="hidden" id="tripModalMode" value="new" />
+
+        <!-- New Trip Fields -->
+        <div id="newTripFields" class="space-y-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-sm font-medium text-slate-700 mb-1">Trip Name</label>
+              <input id="tripNameInput" type="text" placeholder="e.g., Yosemite Fall Campout" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-slate-700 mb-1">Date <span class="text-slate-400 font-normal">(optional)</span></label>
+              <input id="tripDateInput" type="date" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">Trip Notes <span class="text-slate-400 font-normal">(optional)</span></label>
+            <input id="tripNotesInput" type="text" placeholder="e.g., Campsite B, Patrol 2" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+          </div>
+        </div>
+
+        <!-- Existing Trip Selector -->
+        <div id="existingTripFields" class="hidden space-y-2">
+          <label class="block text-sm font-medium text-slate-700 mb-1">Select Trip</label>
+          <select id="existingTripSelect" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"></select>
+        </div>
+
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Checked Out By <span class="text-slate-400 font-normal">(Scout/Leader name, optional)</span></label>
+          <input id="tripBorrowerInput" type="text" placeholder="Defaults to trip name if left blank" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label class="block text-sm font-medium text-slate-700">Select Available Gear to Lend</label>
+            <span id="tripSelectedCount" class="text-xs text-slate-500">0 selected</span>
+          </div>
+          <div id="tripGearChecklist" class="max-h-48 overflow-y-auto border border-slate-200 rounded-lg divide-y divide-slate-100 bg-slate-50"></div>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeModal('tripModal')" class="px-4 py-2 text-sm rounded-lg border border-slate-300 hover:bg-slate-100">Cancel</button>
+          <button type="submit" class="px-4 py-2 text-sm rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-medium">Save &amp; Lend Gear</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Add to Wishlist Modal -->
   <div id="wishlistModal" class="hidden fixed inset-0 bg-slate-900/50 flex items-center justify-center p-4 z-50">
     <div class="bg-white rounded-xl max-w-md w-full p-5 shadow-xl space-y-4">
@@ -320,6 +396,7 @@
         : PRODUCTION_API_URL;
 
     let inventory = [];
+    let trips = [];
     let wishlist = [];
     let adminPassword = sessionStorage.getItem("qm_password") || "";
 
@@ -327,6 +404,7 @@
     document.addEventListener("DOMContentLoaded", () => {
       updateAdminUI();
       fetchInventory();
+      fetchTrips();
       fetchWishlist();
     });
 
@@ -355,6 +433,7 @@
         hideBanner();
         updateStats();
         renderInventory();
+        renderTrips();
       } catch (err) {
         showBanner("Could not connect to the backend API. Check API_BASE URL or server status.", "error");
       }
@@ -414,12 +493,15 @@
         const tentInfo = item.category === "Tents" && (item.tent_type || item.tent_capacity)
           ? `<div class="text-xs text-slate-500">${escapeHtml(item.tent_type || "")}${item.tent_type && item.tent_capacity ? " • " : ""}${item.tent_capacity ? `${item.tent_capacity}-Person` : ""}</div>`
           : "";
+        const tripBadge = item.trip_name
+          ? `<div class="text-xs text-emerald-700 font-medium">Trip: ${escapeHtml(item.trip_name)}</div>`
+          : "";
         return `
         <tr class="hover:bg-slate-50">
           <td class="py-3 px-4 font-medium text-slate-900">${escapeHtml(item.name)}</td>
           <td class="py-3 px-4 text-slate-600">${escapeHtml(item.category)}${tentInfo}</td>
           <td class="py-3 px-4">${statusBadge(item.status)}</td>
-          <td class="py-3 px-4 text-slate-700">${escapeHtml(item.checked_out_by) || "<span class='text-slate-400'>—</span>"}</td>
+          <td class="py-3 px-4 text-slate-700">${escapeHtml(item.checked_out_by) || "<span class='text-slate-400'>—</span>"}${tripBadge}</td>
           <td class="py-3 px-4 text-slate-600 max-w-xs truncate" title="${escapeHtml(item.condition_notes)}">${escapeHtml(item.condition_notes) || "<span class='text-slate-400'>—</span>"}</td>
           <td class="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
             ${actionButtonsHtml(item)}
@@ -432,6 +514,9 @@
         const tentInfo = item.category === "Tents" && (item.tent_type || item.tent_capacity)
           ? ` (${escapeHtml(item.tent_type || "")}${item.tent_type && item.tent_capacity ? ", " : ""}${item.tent_capacity ? `${item.tent_capacity}-Person` : ""})`
           : "";
+        const tripLine = item.trip_name
+          ? `<p class="text-xs text-emerald-700 font-medium">Trip: ${escapeHtml(item.trip_name)}</p>`
+          : "";
         return `
         <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-2.5">
           <div class="flex items-start justify-between gap-2">
@@ -442,6 +527,7 @@
             ${statusBadge(item.status)}
           </div>
           ${item.checked_out_by ? `<p class="text-sm text-slate-700"><span class="font-medium">Checked out by:</span> ${escapeHtml(item.checked_out_by)}</p>` : ""}
+          ${tripLine}
           ${item.condition_notes ? `<p class="text-xs text-slate-600 bg-slate-50 p-2 rounded-lg border border-slate-100">${escapeHtml(item.condition_notes)}</p>` : ""}
           <div class="flex flex-wrap gap-2 pt-1">
             ${actionButtonsHtml(item)}
@@ -536,6 +622,7 @@
         addBtn.classList.add("hidden");
       }
       renderInventory();
+      renderTrips();
       renderWishlist();
     }
 
@@ -761,6 +848,173 @@
       const data = await res.json();
       if (!res.ok) return alert(data.error || "Failed to mark as purchased");
       await Promise.all([fetchWishlist(), fetchInventory()]);
+    }
+
+    // Camping Trips
+    async function fetchTrips() {
+      try {
+        const res = await fetch(`${API_BASE}/api/trips`);
+        if (!res.ok) return;
+        trips = await res.json();
+        renderTrips();
+      } catch (err) {
+        console.error("Failed to fetch trips:", err);
+      }
+    }
+
+    function renderTrips() {
+      const grid = document.getElementById("tripsGrid");
+      if (!grid) return;
+
+      if (trips.length === 0) {
+        grid.innerHTML = `<div class="col-span-full bg-white p-6 rounded-xl border border-slate-200 text-center text-slate-500 text-sm">No camping trips yet. Click "+ New Trip" to create one and lend gear.</div>`;
+        return;
+      }
+
+      grid.innerHTML = trips.map(trip => {
+        const lentGear = inventory.filter(i => i.trip_id === trip.id && i.status === "Checked Out");
+        const gearListHtml = lentGear.length === 0
+          ? `<p class="text-xs text-slate-400 italic">No gear currently checked out to this trip.</p>`
+          : `<ul class="divide-y divide-slate-100 border border-slate-100 rounded-lg bg-slate-50">
+              ${lentGear.map(g => `
+                <li class="px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                  <div>
+                    <span class="font-medium text-slate-800">${escapeHtml(g.name)}</span>
+                    <span class="text-slate-500">• ${escapeHtml(g.checked_out_by || "")}</span>
+                  </div>
+                  <button onclick="openReturnModal(${g.id})" class="px-2 py-1 rounded bg-amber-500 hover:bg-amber-600 text-slate-900 font-medium">Return</button>
+                </li>
+              `).join("")}
+            </ul>`;
+
+        return `
+          <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <h3 class="font-bold text-slate-900">${escapeHtml(trip.name)}</h3>
+                <p class="text-xs text-slate-500">${trip.trip_date ? escapeHtml(trip.trip_date) : "No date set"}${trip.notes ? ` • ${escapeHtml(trip.notes)}` : ""}</p>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <button onclick="openTripModal('existing', ${trip.id})" class="px-2.5 py-1 text-xs font-medium rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white">+ Lend Gear</button>
+                ${adminPassword ? `<button onclick="deleteTrip(${trip.id})" class="px-2.5 py-1 text-xs font-medium rounded-lg border border-rose-200 hover:bg-rose-50 text-rose-700">Delete</button>` : ""}
+              </div>
+            </div>
+            <div>
+              <p class="text-xs font-semibold text-slate-600 uppercase mb-1.5">Lent Gear (${lentGear.length})</p>
+              ${gearListHtml}
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function setTripModalMode(mode) {
+      document.getElementById("tripModalMode").value = mode;
+      const isNew = mode === "new";
+      document.getElementById("newTripFields").classList.toggle("hidden", !isNew);
+      document.getElementById("existingTripFields").classList.toggle("hidden", isNew);
+
+      document.getElementById("tripModeNewBtn").className = isNew
+        ? "py-1.5 text-sm font-medium rounded-md bg-white shadow-sm text-slate-900"
+        : "py-1.5 text-sm font-medium rounded-md text-slate-600";
+      document.getElementById("tripModeExistingBtn").className = !isNew
+        ? "py-1.5 text-sm font-medium rounded-md bg-white shadow-sm text-slate-900"
+        : "py-1.5 text-sm font-medium rounded-md text-slate-600";
+    }
+
+    function updateTripSelectedCount() {
+      const checked = document.querySelectorAll("#tripGearChecklist input[type='checkbox']:checked").length;
+      document.getElementById("tripSelectedCount").textContent = `${checked} selected`;
+    }
+
+    function openTripModal(mode = "new", preselectedTripId = null) {
+      if (mode === "existing" && trips.length === 0) {
+        mode = "new";
+      }
+      setTripModalMode(mode);
+
+      document.getElementById("tripNameInput").value = "";
+      document.getElementById("tripDateInput").value = "";
+      document.getElementById("tripNotesInput").value = "";
+      document.getElementById("tripBorrowerInput").value = "";
+
+      const select = document.getElementById("existingTripSelect");
+      select.innerHTML = trips.length === 0
+        ? `<option value="">No existing trips yet</option>`
+        : trips.map(t => `<option value="${t.id}">${escapeHtml(t.name)}${t.trip_date ? ` (${escapeHtml(t.trip_date)})` : ""}</option>`).join("");
+      if (preselectedTripId) {
+        select.value = String(preselectedTripId);
+      }
+
+      const availableGear = inventory.filter(i => i.status === "Available");
+      const checklist = document.getElementById("tripGearChecklist");
+      if (availableGear.length === 0) {
+        checklist.innerHTML = `<p class="p-3 text-xs text-slate-500">No available gear right now.</p>`;
+      } else {
+        checklist.innerHTML = availableGear.map(g => `
+          <label class="flex items-center gap-2.5 px-3 py-2 text-sm hover:bg-white cursor-pointer">
+            <input type="checkbox" value="${g.id}" onchange="updateTripSelectedCount()" class="w-4 h-4 text-emerald-600 rounded" />
+            <span class="flex-1 text-slate-800">${escapeHtml(g.name)}</span>
+            <span class="text-xs text-slate-500">${escapeHtml(g.category)}</span>
+          </label>
+        `).join("");
+      }
+      updateTripSelectedCount();
+      openModal("tripModal");
+    }
+
+    async function submitTripForm(e) {
+      e.preventDefault();
+      const mode = document.getElementById("tripModalMode").value;
+      const gear_ids = Array.from(document.querySelectorAll("#tripGearChecklist input[type='checkbox']:checked"))
+        .map(cb => parseInt(cb.value, 10));
+      const checked_out_by = document.getElementById("tripBorrowerInput").value.trim();
+
+      if (mode === "new") {
+        const name = document.getElementById("tripNameInput").value.trim();
+        if (!name) return alert("Please enter a Trip Name.");
+        const payload = {
+          name,
+          trip_date: document.getElementById("tripDateInput").value,
+          notes: document.getElementById("tripNotesInput").value.trim(),
+          checked_out_by,
+          gear_ids,
+        };
+        const res = await fetch(`${API_BASE}/api/trips`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok) return alert(data.error || "Failed to create trip");
+      } else {
+        const tripId = document.getElementById("existingTripSelect").value;
+        if (!tripId) return alert("Please select an existing trip.");
+        if (gear_ids.length === 0) return alert("Select at least one available gear item to lend.");
+        const res = await fetch(`${API_BASE}/api/trips/${tripId}/lend`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ gear_ids, checked_out_by }),
+        });
+        const data = await res.json();
+        if (!res.ok) return alert(data.error || "Failed to lend gear to trip");
+      }
+
+      closeModal("tripModal");
+      await Promise.all([fetchTrips(), fetchInventory()]);
+    }
+
+    async function deleteTrip(id) {
+      const trip = trips.find(t => t.id === id);
+      if (!trip || !confirm(`Delete trip "${trip.name}"? Any gear still checked out will remain checked out.`)) return;
+
+      const res = await fetch(`${API_BASE}/api/trips/${id}`, {
+        method: "DELETE",
+        headers: { "x-admin-password": adminPassword },
+      });
+      const data = await res.json();
+      if (!res.ok) return alert(data.error || "Failed to delete trip");
+      await Promise.all([fetchTrips(), fetchInventory()]);
     }
 
     async function deleteWishlistItem(id) {
