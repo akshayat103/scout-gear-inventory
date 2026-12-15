@@ -2,6 +2,7 @@ require("dotenv").config();
 const express = require("express");
 const cors = require("cors");
 const crypto = require("crypto");
+const path = require("path");
 const { Pool } = require("pg");
 
 const app = express();
@@ -66,6 +67,11 @@ function requireAdmin(req, res, next) {
 
   next();
 }
+
+// Serve frontend at root URL
+app.get("/", (req, res) => {
+  res.sendFile(path.join(__dirname, "index.html"));
+});
 
 // Health check (used by Render)
 app.get("/api/health", (req, res) => {
