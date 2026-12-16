@@ -101,73 +101,90 @@
     <!-- Mobile Cards -->
     <section id="mobileCards" class="md:hidden space-y-3"></section>
 
-    <!-- Trips Section -->
-    <section class="pt-4 border-t border-slate-200 space-y-4">
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 class="text-lg font-bold text-slate-800">Camping Trips</h2>
-          <p class="text-xs text-slate-500">Create a trip or pick an existing trip to lend available gear</p>
+    <!-- Trips Section (Collapsible) -->
+    <section class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      <div onclick="toggleSection('tripsSectionBody', 'tripsChevron')" class="px-4 py-3.5 flex flex-wrap items-center justify-between gap-3 cursor-pointer hover:bg-slate-50 select-none">
+        <div class="flex items-center gap-2.5">
+          <span id="tripsChevron" class="text-slate-500 text-sm transition-transform">▸</span>
+          <div>
+            <div class="flex items-center gap-2">
+              <h2 class="text-base sm:text-lg font-bold text-slate-800">Camping Trips</h2>
+              <span id="tripsCountBadge" class="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">0</span>
+              <span id="tripsPendingHeaderBadge" class="hidden text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200"></span>
+            </div>
+            <p class="text-xs text-slate-500">Create a trip, manage leaders, or lend &amp; return gear</p>
+          </div>
         </div>
-        <div class="flex items-center gap-2">
-          <button onclick="openTripModal('existing')" class="border border-emerald-700 text-emerald-800 hover:bg-emerald-50 text-sm font-medium px-3 py-2 rounded-lg transition">
+        <div class="flex items-center gap-2" onclick="event.stopPropagation()">
+          <button onclick="openTripModal('existing')" class="border border-emerald-700 text-emerald-800 hover:bg-emerald-50 text-xs sm:text-sm font-medium px-3 py-1.5 rounded-lg transition">
             Lend to Existing Trip
           </button>
-          <button onclick="openTripModal('new')" class="bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-medium px-3.5 py-2 rounded-lg transition">
+          <button onclick="openTripModal('new')" class="bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-medium px-3 py-1.5 rounded-lg transition">
             + New Trip
           </button>
         </div>
       </div>
 
-      <div id="qmPendingRequestsPanel" class="hidden bg-amber-50 border border-amber-300 rounded-xl p-4 space-y-2.5">
-        <div class="flex items-center justify-between">
-          <h3 class="text-sm font-bold text-amber-900">Pending Gear Requests from Leaders</h3>
-          <span id="qmPendingCountBadge" class="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-200 text-amber-900"></span>
+      <div id="tripsSectionBody" class="hidden p-4 pt-2 border-t border-slate-100 space-y-4 bg-slate-50/50">
+        <div id="qmPendingRequestsPanel" class="hidden bg-amber-50 border border-amber-300 rounded-xl p-4 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold text-amber-900">Pending Gear Requests from Leaders</h3>
+            <span id="qmPendingCountBadge" class="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-200 text-amber-900"></span>
+          </div>
+          <div id="qmPendingRequestsList" class="space-y-2"></div>
         </div>
-        <div id="qmPendingRequestsList" class="space-y-2"></div>
-      </div>
 
-      <div id="tripsGrid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+        <div id="tripsGrid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+      </div>
     </section>
 
-    <!-- Wishlist Section -->
-    <section class="pt-4 border-t border-slate-200 space-y-4">
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 class="text-lg font-bold text-slate-800">Gear Wishlist</h2>
-          <p class="text-xs text-slate-500">Items the troop needs to buy or replace</p>
+    <!-- Wishlist Section (Collapsible) -->
+    <section class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      <div onclick="toggleSection('wishlistSectionBody', 'wishlistChevron')" class="px-4 py-3.5 flex flex-wrap items-center justify-between gap-3 cursor-pointer hover:bg-slate-50 select-none">
+        <div class="flex items-center gap-2.5">
+          <span id="wishlistChevron" class="text-slate-500 text-sm transition-transform">▸</span>
+          <div>
+            <div class="flex items-center gap-2">
+              <h2 class="text-base sm:text-lg font-bold text-slate-800">Gear Wishlist</h2>
+              <span id="wishlistCountBadge" class="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">0</span>
+            </div>
+            <p class="text-xs text-slate-500">Items the troop needs to buy, receipts, and finance reimbursements</p>
+          </div>
         </div>
-        <div class="flex items-center gap-2">
-          <button onclick="openFinanceReportModal()" class="border border-emerald-700 text-emerald-800 hover:bg-emerald-50 text-sm font-medium px-3 py-2 rounded-lg transition">
+        <div class="flex items-center gap-2" onclick="event.stopPropagation()">
+          <button onclick="openFinanceReportModal()" class="border border-emerald-700 text-emerald-800 hover:bg-emerald-50 text-xs sm:text-sm font-medium px-3 py-1.5 rounded-lg transition">
             Finance Report
           </button>
-          <button onclick="openWishlistModal()" class="bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-medium px-3.5 py-2 rounded-lg transition">
+          <button onclick="openWishlistModal()" class="bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-medium px-3 py-1.5 rounded-lg transition">
             + Add to Wishlist
           </button>
         </div>
       </div>
 
-      <!-- Wishlist Desktop Table -->
-      <div class="hidden md:block bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <table class="w-full text-left border-collapse">
-          <thead>
-            <tr class="bg-slate-100 border-b border-slate-200 text-xs uppercase text-slate-600">
-              <th class="py-3 px-4">Item</th>
-              <th class="py-3 px-4">Category</th>
-              <th class="py-3 px-4">Qty</th>
-              <th class="py-3 px-4">Priority</th>
-              <th class="py-3 px-4">Status</th>
-              <th class="py-3 px-4">Price</th>
-              <th class="py-3 px-4">Requested / Purchased By</th>
-              <th class="py-3 px-4">Notes &amp; Receipt</th>
-              <th class="py-3 px-4 text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody id="wishlistTableBody" class="divide-y divide-slate-200 text-sm"></tbody>
-        </table>
-      </div>
+      <div id="wishlistSectionBody" class="hidden p-4 pt-2 border-t border-slate-100 space-y-4 bg-slate-50/50">
+        <!-- Wishlist Desktop Table -->
+        <div class="hidden md:block bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-100 border-b border-slate-200 text-xs uppercase text-slate-600">
+                <th class="py-3 px-4">Item</th>
+                <th class="py-3 px-4">Category</th>
+                <th class="py-3 px-4">Qty</th>
+                <th class="py-3 px-4">Priority</th>
+                <th class="py-3 px-4">Status</th>
+                <th class="py-3 px-4">Price</th>
+                <th class="py-3 px-4">Requested / Purchased By</th>
+                <th class="py-3 px-4">Notes &amp; Receipt</th>
+                <th class="py-3 px-4 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="wishlistTableBody" class="divide-y divide-slate-200 text-sm"></tbody>
+          </table>
+        </div>
 
-      <!-- Wishlist Mobile Cards -->
-      <div id="wishlistMobileCards" class="md:hidden space-y-3"></div>
+        <!-- Wishlist Mobile Cards -->
+        <div id="wishlistMobileCards" class="md:hidden space-y-3"></div>
+      </div>
     </section>
   </main>
 
@@ -911,7 +928,14 @@
       openModal("photoViewerModal");
     }
 
-    // Modal Helpers
+    // Modal & Section Helpers
+    function toggleSection(bodyId, chevronId) {
+      const body = document.getElementById(bodyId);
+      const chevron = document.getElementById(chevronId);
+      const isHidden = body.classList.toggle("hidden");
+      if (chevron) chevron.textContent = isHidden ? "▸" : "▾";
+    }
+
     function openModal(id) { document.getElementById(id).classList.remove("hidden"); }
     function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
 
@@ -1156,6 +1180,8 @@
     }
 
     function renderWishlist() {
+      const countBadge = document.getElementById("wishlistCountBadge");
+      if (countBadge) countBadge.textContent = wishlist.length;
       const tbody = document.getElementById("wishlistTableBody");
       const cards = document.getElementById("wishlistMobileCards");
       if (!tbody || !cards) return;
@@ -1458,6 +1484,8 @@
     }
 
     function renderTrips() {
+      const countBadge = document.getElementById("tripsCountBadge");
+      if (countBadge) countBadge.textContent = trips.length;
       const grid = document.getElementById("tripsGrid");
       if (!grid) return;
 
@@ -1891,6 +1919,15 @@
       if (!panel || !list) return;
 
       const pending = gearRequests.filter(r => r.status === "Pending");
+      const headerBadge = document.getElementById("tripsPendingHeaderBadge");
+      if (headerBadge) {
+        if (adminPassword && pending.length > 0) {
+          headerBadge.textContent = `${pending.length} pending request${pending.length > 1 ? "s" : ""}`;
+          headerBadge.classList.remove("hidden");
+        } else {
+          headerBadge.classList.add("hidden");
+        }
+      }
       if (!adminPassword || pending.length === 0) {
         panel.classList.add("hidden");
         return;
