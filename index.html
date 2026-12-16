@@ -734,7 +734,7 @@
     function actionButtonsHtml(item) {
       let btns = [];
       if (item.status === "Available") {
-        btns.push(`<button onclick="openCheckoutModal(${item.id})" class="px-2.5 py-1.5 text-xs font-medium rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white">Check Out</button>`);
+        btns.push(`<button onclick="openTripModal('existing', null, ${item.id})" class="px-2.5 py-1.5 text-xs font-medium rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white">Lend</button>`);
       } else if (item.status === "Checked Out") {
         btns.push(`<button onclick="openReturnModal(${item.id})" class="px-2.5 py-1.5 text-xs font-medium rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-900">Return</button>`);
       }
@@ -1395,7 +1395,7 @@
       document.getElementById("tripSelectedCount").textContent = `${checked} selected`;
     }
 
-    function openTripModal(mode = "new", preselectedTripId = null) {
+    function openTripModal(mode = "new", preselectedTripId = null, preselectedGearId = null) {
       if (mode === "existing" && trips.length === 0) {
         mode = "new";
       }
@@ -1419,13 +1419,16 @@
       if (availableGear.length === 0) {
         checklist.innerHTML = `<p class="p-3 text-xs text-slate-500">No available gear right now.</p>`;
       } else {
-        checklist.innerHTML = availableGear.map(g => `
-          <label class="flex items-center gap-2.5 px-3 py-2 text-sm hover:bg-white cursor-pointer">
-            <input type="checkbox" value="${g.id}" onchange="updateTripSelectedCount()" class="w-4 h-4 text-emerald-600 rounded" />
+        checklist.innerHTML = availableGear.map(g => {
+          const isChecked = preselectedGearId && g.id === preselectedGearId ? "checked" : "";
+          return `
+          <label class="flex items-center gap-2.5 px-3 py-2 text-sm hover:bg-white cursor-pointer ${isChecked ? "bg-emerald-50" : ""}">
+            <input type="checkbox" value="${g.id}" ${isChecked} onchange="updateTripSelectedCount()" class="w-4 h-4 text-emerald-600 rounded" />
             <span class="flex-1 text-slate-800">${escapeHtml(g.name)}</span>
             <span class="text-xs text-slate-500">${escapeHtml(g.category)}</span>
           </label>
-        `).join("");
+        `;
+        }).join("");
       }
       updateTripSelectedCount();
       openModal("tripModal");
