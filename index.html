@@ -786,13 +786,26 @@
       document.getElementById("statNeedsRepair").textContent = inventory.filter(i => i.status === "Needs Repair").length;
     }
 
-    function statusBadge(status) {
+    function statusBadge(status, item = null) {
       const styles = {
         "Available": "bg-emerald-100 text-emerald-800 border-emerald-200",
         "Requested": "bg-sky-100 text-sky-800 border-sky-200",
         "Checked Out": "bg-amber-100 text-amber-800 border-amber-200",
         "Needs Repair": "bg-rose-100 text-rose-800 border-rose-200",
       };
+      if (status === "Requested" && item) {
+        const who = item.checked_out_by || "Leader";
+        const trip = item.trip_name ? ` for ${item.trip_name}` : "";
+        const hoverText = `Requested by ${who}${trip}`;
+        return `
+          <span class="relative group inline-block">
+            <span title="${escapeHtml(hoverText)}" class="inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold border cursor-help ${styles.Requested}">Requested</span>
+            <span class="pointer-events-none hidden group-hover:block absolute left-0 bottom-full mb-1.5 z-30 w-max max-w-xs px-2.5 py-1.5 rounded-lg bg-slate-900 text-white text-xs shadow-lg">
+              ${escapeHtml(hoverText)}
+            </span>
+          </span>
+        `;
+      }
       return `<span class="inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold border ${styles[status] || "bg-slate-100 text-slate-700"}">${escapeHtml(status)}</span>`;
     }
 
@@ -844,7 +857,7 @@
             ${item.photo_data ? `<button onclick="openPhotoViewer(inventory.find(i=>i.id===${item.id}).photo_data, '${escapeHtml(item.name)}')" class="ml-1.5 text-xs text-sky-700 hover:underline">[Photo]</button>` : ""}
           </td>
           <td class="py-3 px-4 text-slate-600">${escapeHtml(item.category)}${tentInfo}</td>
-          <td class="py-3 px-4">${statusBadge(item.status)}</td>
+          <td class="py-3 px-4">${statusBadge(item.status, item)}</td>
           <td class="py-3 px-4 text-slate-700">${escapeHtml(item.checked_out_by) || "<span class='text-slate-400'>—</span>"}${tripBadge}</td>
           <td class="py-3 px-4 text-slate-600 max-w-xs truncate" title="${escapeHtml(item.condition_notes)}">${escapeHtml(item.condition_notes) || "<span class='text-slate-400'>—</span>"}</td>
           <td class="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
@@ -869,9 +882,9 @@
               ${item.photo_data ? `<button onclick="openPhotoViewer(inventory.find(i=>i.id===${item.id}).photo_data, '${escapeHtml(item.name)}')" class="ml-1.5 text-xs text-sky-700 hover:underline">[Photo]</button>` : ""}
               <p class="text-xs text-slate-500">${escapeHtml(item.category)}${tentInfo}</p>
             </div>
-            ${statusBadge(item.status)}
+            ${statusBadge(item.status, item)}
           </div>
-          ${item.checked_out_by ? `<p class="text-sm text-slate-700"><span class="font-medium">Checked out by:</span> ${escapeHtml(item.checked_out_by)}</p>` : ""}
+          ${item.checked_out_by ? `<p class="text-sm text-slate-700"><span class="font-medium">${item.status === "Requested" ? "Requested by:" : "Checked out by:"}</span> ${escapeHtml(item.checked_out_by)}</p>` : ""}
           ${tripLine}
           ${item.condition_notes ? `<p class="text-xs text-slate-600 bg-slate-50 p-2 rounded-lg border border-slate-100">${escapeHtml(item.condition_notes)}</p>` : ""}
           <div class="flex flex-wrap gap-2 pt-1">
@@ -892,8 +905,13 @@
         }
         btns.push(`<button onclick="openGearModal(${item.id})" class="px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-300 hover:bg-slate-100 text-slate-700">Edit</button>`);
         btns.push(`<button onclick="deleteGear(${item.id})" class="px-2.5 py-1.5 text-xs font-medium rounded-lg border border-rose-200 hover:bg-rose-50 text-rose-700">Delete</button>`);
-      } else if (leaderSession && item.status === "Available") {
-        btns.push(`<button onclick="openLeaderRequestModal(${item.id})" class="px-2.5 py-1.5 text-xs font-medium rounded-lg bg-sky-600 hover:bg-sky-700 text-white">Request Gear</button>`);
+      } else if (leaderSession) {
+        if (item.status === "Available") {
+          btns.push(`<button onclick="openLeaderRequestModal(${item.id})" class="px-2.5 py-1.5 text-xs font-medium rounded-lg bg-sky-600 hover:bg-sky-700 text-white">Request Gear</button>`);
+        } else if (item.status === "Requested") {
+          const hoverText = `Requested by ${item.checked_out_by || "Leader"}${item.trip_name ? ` for ${item.trip_name}` : ""}`;
+          btns.push(`<span title="${escapeHtml(hoverText)}" class="inline-block px-2.5 py-1.5 text-xs font-medium rounded-lg bg-sky-50 text-sky-800 border border-sky-200 cursor-help">Requested</span>`);
+        }
       }
       if (btns.length === 0) {
         return `<span class="text-xs text-slate-400">View only</span>`;
