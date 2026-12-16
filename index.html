@@ -9,7 +9,7 @@
 <body class="bg-slate-50 text-slate-800 min-h-screen">
   <!-- Header -->
   <header class="bg-emerald-800 text-white shadow-md">
-    <div class="max-w-6xl mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-3">
+    <div class="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-wrap items-center justify-between gap-3">
       <div>
         <h1 class="text-xl sm:text-2xl font-bold tracking-tight">Troop Gear Inventory</h1>
         <p class="text-emerald-200 text-xs sm:text-sm">Camping Equipment &amp; Quartermaster Tracker</p>
@@ -31,7 +31,7 @@
     </div>
   </header>
 
-  <main class="max-w-6xl mx-auto px-4 py-6 space-y-5">
+  <main class="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
     <!-- Summary Stats -->
     <section class="grid grid-cols-2 sm:grid-cols-4 gap-3">
       <div class="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm">
@@ -729,6 +729,7 @@
 
     let inventory = [];
     let trips = [];
+    let expandedTripIds = new Set();
     let gearRequests = [];
     let wishlist = [];
     let adminPassword = sessionStorage.getItem("qm_password") || "";
@@ -1512,6 +1513,9 @@
 
       grid.innerHTML = trips.map(trip => {
         const lentGear = inventory.filter(i => i.trip_id === trip.id && i.status === "Checked Out");
+        const tripPendingCount = gearRequests.filter(r => r.trip_id === trip.id && r.status === "Pending").length;
+        const isExpanded = expandedTripIds.has(trip.id);
+
         const gearListHtml = lentGear.length === 0
           ? `<p class="text-xs text-slate-400 italic">No gear currently checked out to this trip.</p>`
           : `<ul class="divide-y divide-slate-100 border border-slate-100 rounded-lg bg-slate-50">
@@ -1539,14 +1543,21 @@
           </div>
         `;
 
-      return `
-          <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
-            <div class="flex items-start justify-between gap-2">
-              <div>
-                <h3 class="font-bold text-slate-900">${escapeHtml(trip.name)}</h3>
-                <p class="text-xs text-slate-500">${trip.trip_date ? escapeHtml(trip.trip_date) : "No date set"}${trip.notes ? ` • ${escapeHtml(trip.notes)}` : ""}</p>
+        return `
+          <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+            <div onclick="toggleTripCard(${trip.id})" class="p-4 flex flex-wrap items-start justify-between gap-2 cursor-pointer hover:bg-slate-50 select-none">
+              <div class="flex items-start gap-2 min-w-0">
+                <span id="tripCardChevron-${trip.id}" class="text-slate-500 text-xs mt-1">${isExpanded ? "▾" : "▸"}</span>
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <h3 class="font-bold text-slate-900">${escapeHtml(trip.name)}</h3>
+                    <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">${lentGear.length} lent</span>
+                    ${adminPassword && tripPendingCount > 0 ? `<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200">${tripPendingCount} pending</span>` : ""}
+                  </div>
+                  <p class="text-xs text-slate-500">${trip.trip_date ? escapeHtml(trip.trip_date) : "No date set"}${trip.notes ? ` • ${escapeHtml(trip.notes)}` : ""}</p>
+                </div>
               </div>
-              <div class="flex flex-wrap items-center gap-1.5">
+              <div class="flex flex-wrap items-center gap-1.5" onclick="event.stopPropagation()">
                 <button onclick="openTripReport(${trip.id})" class="px-2.5 py-1 text-xs font-medium rounded-lg border border-slate-300 hover:bg-slate-100 text-slate-700">Report</button>
                 ${leaderSession && leaderSession.trip_id === trip.id ? `<button onclick="openLeaderRequestModal()" class="px-2.5 py-1 text-xs font-medium rounded-lg bg-sky-600 hover:bg-sky-700 text-white">+ Request Gear</button>` : ""}
                 ${adminPassword ? `<button onclick="openTripModal('existing', ${trip.id})" class="px-2.5 py-1 text-xs font-medium rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white">+ Lend Gear</button>` : ""}
@@ -1554,14 +1565,28 @@
                 ${adminPassword ? `<button onclick="deleteTrip(${trip.id})" class="px-2.5 py-1 text-xs font-medium rounded-lg border border-rose-200 hover:bg-rose-50 text-rose-700">Delete</button>` : ""}
               </div>
             </div>
-            <div>
-              ${lentGear.length === 0 ? `<p class="text-xs font-semibold text-slate-600 uppercase mb-1.5">Lent Gear (0)</p>` : bulkBarHtml}
-              ${gearListHtml}
+            <div id="tripCardBody-${trip.id}" class="${isExpanded ? "" : "hidden"} px-4 pb-4 pt-2 border-t border-slate-100 space-y-3">
+              <div>
+                ${lentGear.length === 0 ? `<p class="text-xs font-semibold text-slate-600 uppercase mb-1.5">Lent Gear (0)</p>` : bulkBarHtml}
+                ${gearListHtml}
+              </div>
+              ${renderTripRequestsHtml(trip.id)}
             </div>
-            ${renderTripRequestsHtml(trip.id)}
           </div>
         `;
       }).join("");
+    }
+
+    function toggleTripCard(tripId) {
+      if (expandedTripIds.has(tripId)) {
+        expandedTripIds.delete(tripId);
+      } else {
+        expandedTripIds.add(tripId);
+      }
+      const body = document.getElementById(`tripCardBody-${tripId}`);
+      const chevron = document.getElementById(`tripCardChevron-${tripId}`);
+      if (body) body.classList.toggle("hidden", !expandedTripIds.has(tripId));
+      if (chevron) chevron.textContent = expandedTripIds.has(tripId) ? "▾" : "▸";
     }
 
     function renderTripRequestsHtml(tripId) {
