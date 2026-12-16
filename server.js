@@ -51,8 +51,11 @@ async function initDb() {
       name VARCHAR(255) NOT NULL,
       trip_date VARCHAR(50) DEFAULT '',
       notes TEXT DEFAULT '',
+      archived BOOLEAN NOT NULL DEFAULT FALSE,
       created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
     );
+
+    ALTER TABLE trips ADD COLUMN IF NOT EXISTS archived BOOLEAN NOT NULL DEFAULT FALSE;
 
     ALTER TABLE gear ADD COLUMN IF NOT EXISTS tent_type VARCHAR(50) DEFAULT '';
     ALTER TABLE gear ADD COLUMN IF NOT EXISTS tent_capacity INTEGER;
@@ -666,7 +669,7 @@ app.delete("/api/wishlist/:id", requireAdmin, async (req, res) => {
 app.get("/api/trips", async (req, res) => {
   try {
     const { rows } = await pool.query(
-      "SELECT * FROM trips ORDER BY id DESC"
+      "SELECT * FROM trips ORDER BY archived ASC, id DESC"
     );
     res.json(rows);
   } catch (err) {
@@ -786,6 +789,42 @@ app.get("/api/trips/:id/report", async (req, res) => {
   } catch (err) {
     console.error("GET /api/trips/:id/report error:", err);
     res.status(500).json({ error: "Failed to generate trip report." });
+  }
+});
+
+// POST archive a trip (Quartermaster Admin only)
+app.post("/api/trips/:id/archive", requireAdmin, async (req, res) => {
+  const { id } = req.params;
+  try {
+    const { rows } = await pool.query(
+      "UPDATE trips SET archived = TRUE WHERE id = $1 RETURNING *",
+      [id]
+    );
+    if (rows.length === 0) {
+      return res.status(404).json({ error: "Trip not found." });
+    }
+    res.json(rows[0]);
+  } catch (err) {
+    console.error("POST /api/trips/:id/archive error:", err);
+    res.status(500).json({ error: "Failed to archive trip." });
+  }
+});
+
+// POST unarchive a trip (Quartermaster Admin only)
+app.post("/api/trips/:id/unarchive", requireAdmin, async (req, res) => {
+  const { id } = req.params;
+  try {
+    const { rows } = await pool.query(
+      "UPDATE trips SET archived = FALSE WHERE id = $1 RETURNING *",
+      [id]
+    );
+    if (rows.length === 0) {
+      return res.status(404).json({ error: "Trip not found." });
+    }
+    res.json(rows[0]);
+  } catch (err) {
+    console.error("POST /api/trips/:id/unarchive error:", err);
+    res.status(500).json({ error: "Failed to unarchive trip." });
   }
 });
 
