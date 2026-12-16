@@ -990,6 +990,27 @@ app.post("/api/trips/:id/requests", async (req, res) => {
     }
     const verifiedName = leaderRes.rows[0].name;
 
+    const checkRes = await pool.query(
+      `SELECT g.id, g.name, g.status, g.checked_out_by, t.name AS trip_name
+       FROM gear g
+       LEFT JOIN trips t ON g.trip_id = t.id
+       WHERE g.id = ANY($1::int[])`,
+      [gearIds]
+    );
+    const unavailable = checkRes.rows.filter(g => g.status !== "Available");
+    if (unavailable.length > 0) {
+      const details = unavailable
+        .map(g =>
+          g.status === "Requested"
+            ? `${g.name} (already requested by ${g.checked_out_by || "another leader"}${g.trip_name ? ` for ${g.trip_name}` : ""})`
+            : `${g.name} (${g.status})`
+        )
+        .join(", ");
+      return res.status(409).json({
+        error: `Cannot request unavailable gear: ${details}`,
+      });
+    }
+
     const gearRes = await pool.query(
       `UPDATE gear
        SET status = 'Requested',

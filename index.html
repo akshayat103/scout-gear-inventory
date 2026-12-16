@@ -2109,11 +2109,12 @@
       document.getElementById("leaderRequestNotes").value = "";
 
       const availableGear = inventory.filter(i => i.status === "Available");
+      const requestedGear = inventory.filter(i => i.status === "Requested");
       const checklist = document.getElementById("leaderRequestChecklist");
-      if (availableGear.length === 0) {
+      if (availableGear.length === 0 && requestedGear.length === 0) {
         checklist.innerHTML = `<p class="p-3 text-xs text-slate-500">No available gear right now.</p>`;
       } else {
-        checklist.innerHTML = availableGear.map(g => {
+        const availableHtml = availableGear.map(g => {
           const isChecked = preselectedGearId && g.id === preselectedGearId ? "checked" : "";
           return `
           <label class="flex items-center gap-2.5 px-3 py-2 text-sm hover:bg-white cursor-pointer ${isChecked ? "bg-sky-50" : ""}">
@@ -2123,6 +2124,22 @@
           </label>
         `;
         }).join("");
+
+        const requestedHtml = requestedGear.map(g => {
+          const info = `Requested by ${g.checked_out_by || "Leader"}${g.trip_name ? ` for ${g.trip_name}` : ""}`;
+          return `
+          <div title="${escapeHtml(info)}" class="flex items-center gap-2.5 px-3 py-2 text-sm bg-slate-100/80 opacity-60 cursor-not-allowed">
+            <input type="checkbox" disabled class="w-4 h-4 rounded" />
+            <div class="flex-1 min-w-0">
+              <div class="text-slate-600 truncate">${escapeHtml(g.name)}</div>
+              <div class="text-[11px] text-sky-800 truncate">${escapeHtml(info)}</div>
+            </div>
+            <span class="text-xs text-slate-400">${escapeHtml(g.category)}</span>
+          </div>
+        `;
+        }).join("");
+
+        checklist.innerHTML = availableHtml + requestedHtml;
       }
       updateLeaderReqCount();
       openModal("leaderRequestModal");
