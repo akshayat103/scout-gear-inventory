@@ -38,7 +38,7 @@ async function initDb() {
       id SERIAL PRIMARY KEY,
       name VARCHAR(255) NOT NULL,
       category VARCHAR(50) NOT NULL,
-      status VARCHAR(50) NOT NULL DEFAULT 'Available' CHECK (status IN ('Available', 'Checked Out', 'Needs Repair')),
+      status VARCHAR(50) NOT NULL DEFAULT 'Available' CHECK (status IN ('Available', 'Requested', 'Checked Out', 'Needs Repair')),
       checked_out_by VARCHAR(255) DEFAULT '',
       condition_notes TEXT DEFAULT '',
       tent_type VARCHAR(50) DEFAULT '',
@@ -62,6 +62,8 @@ async function initDb() {
     ALTER TABLE gear ADD COLUMN IF NOT EXISTS purchased_at TIMESTAMP WITH TIME ZONE;
     ALTER TABLE gear DROP CONSTRAINT IF EXISTS gear_category_check;
     ALTER TABLE gear ADD CONSTRAINT gear_category_check CHECK (category IN ('Tents', 'Stove', 'Cooking', 'First Aid', 'Tools', 'Other'));
+    ALTER TABLE gear DROP CONSTRAINT IF EXISTS gear_status_check;
+    ALTER TABLE gear ADD CONSTRAINT gear_status_check CHECK (status IN ('Available', 'Requested', 'Checked Out', 'Needs Repair'));
 
     CREATE TABLE IF NOT EXISTS wishlist (
       id SERIAL PRIMARY KEY,
@@ -950,9 +952,14 @@ app.post("/api/trips/:id/requests", async (req, res) => {
     const verifiedName = leaderRes.rows[0].name;
 
     const gearRes = await pool.query(
-      `SELECT id, name, category FROM gear
-       WHERE id = ANY($1::int[]) AND status = 'Available'`,
-      [gearIds]
+      `UPDATE gear
+       SET status = 'Requested',
+           checked_out_by = $1,
+           trip_id = $2,
+           updated_at = CURRENT_TIMESTAMP
+       WHERE id = ANY($3::int[]) AND status = 'Available'
+       RETURNING id, name, category`,
+      [verifiedName, tripId, gearIds]
     );
 
     if (gearRes.rows.length === 0) {
@@ -996,7 +1003,7 @@ app.post("/api/requests/:id/fulfill", requireAdmin, async (req, res) => {
            checked_out_by = $1,
            trip_id = $2,
            updated_at = CURRENT_TIMESTAMP
-       WHERE id = $3 AND status = 'Available'
+       WHERE id = $3 AND status IN ('Available', 'Requested')
        RETURNING *`,
       [requestRow.requested_by, requestRow.trip_id, requestRow.gear_id]
     );
@@ -1039,6 +1046,17 @@ app.post("/api/requests/:id/decline", requireAdmin, async (req, res) => {
     );
     if (rows.length === 0) {
       return res.status(404).json({ error: "Pending request not found." });
+    }
+    if (rows[0].gear_id) {
+      await pool.query(
+        `UPDATE gear
+         SET status = 'Available',
+             checked_out_by = '',
+             trip_id = NULL,
+             updated_at = CURRENT_TIMESTAMP
+         WHERE id = $1 AND status = 'Requested'`,
+        [rows[0].gear_id]
+      );
     }
     res.json(rows[0]);
   } catch (err) {

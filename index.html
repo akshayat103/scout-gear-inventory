@@ -73,6 +73,7 @@
       <select id="statusFilter" onchange="renderInventory()" class="border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
         <option value="All">All Statuses</option>
         <option value="Available">Available</option>
+        <option value="Requested">Requested</option>
         <option value="Checked Out">Checked Out</option>
         <option value="Needs Repair">Needs Repair</option>
       </select>
@@ -305,6 +306,7 @@
           <label class="block text-sm font-medium text-slate-700 mb-1">Status</label>
           <select id="gearStatus" onchange="toggleCheckedOutByField()" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
             <option value="Available">Available</option>
+            <option value="Requested">Requested</option>
             <option value="Checked Out">Checked Out</option>
             <option value="Needs Repair">Needs Repair</option>
           </select>
@@ -786,6 +788,7 @@
     function statusBadge(status) {
       const styles = {
         "Available": "bg-emerald-100 text-emerald-800 border-emerald-200",
+        "Requested": "bg-sky-100 text-sky-800 border-sky-200",
         "Checked Out": "bg-amber-100 text-amber-800 border-amber-200",
         "Needs Repair": "bg-rose-100 text-rose-800 border-rose-200",
       };
@@ -2032,7 +2035,7 @@
       const data = await res.json();
       if (!res.ok) return alert(data.error || "Failed to submit request");
       closeModal("leaderRequestModal");
-      await fetchRequests();
+      await Promise.all([fetchRequests(), fetchInventory(), fetchTrips()]);
     }
 
     async function fulfillGearRequest(requestId) {
@@ -2052,7 +2055,7 @@
       });
       const data = await res.json();
       if (!res.ok) return alert(data.error || "Failed to decline request");
-      await fetchRequests();
+      await Promise.all([fetchRequests(), fetchInventory(), fetchTrips()]);
     }
 
     let currentReportData = null;
