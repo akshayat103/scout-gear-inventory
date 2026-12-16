@@ -257,6 +257,62 @@ app.post("/api/gear/:id/return", async (req, res) => {
   }
 });
 
+// POST bulk return multiple items with individual conditions
+app.post("/api/gear/return-bulk", async (req, res) => {
+  const items = Array.isArray(req.body.items) ? req.body.items : [];
+  if (items.length === 0) {
+    return res.status(400).json({ error: "No items selected to return." });
+  }
+
+  try {
+    const returned = [];
+    for (const entry of items) {
+      const id = parseInt(entry.id, 10);
+      if (!Number.isFinite(id)) continue;
+
+      const needsRepair = Boolean(entry.needs_repair);
+      const conditionNotes = (entry.condition_notes || "").trim();
+      const returnPhoto = typeof entry.return_photo === "string" ? entry.return_photo : "";
+      const nextStatus = needsRepair ? "Needs Repair" : "Available";
+
+      const { rows } = await pool.query(
+        `UPDATE gear
+         SET status = $1,
+             checked_out_by = '',
+             trip_id = NULL,
+             condition_notes = $2,
+             updated_at = CURRENT_TIMESTAMP
+         WHERE id = $3
+         RETURNING *`,
+        [nextStatus, conditionNotes, id]
+      );
+
+      if (rows.length > 0) {
+        returned.push(rows[0]);
+        await pool.query(
+          `UPDATE trip_gear_logs
+           SET returned_at = CURRENT_TIMESTAMP,
+               returned_damaged = $1,
+               return_notes = $2,
+               return_photo = CASE WHEN $3 <> '' THEN $3 ELSE return_photo END
+           WHERE id = (
+             SELECT id FROM trip_gear_logs
+             WHERE gear_id = $4 AND returned_at IS NULL
+             ORDER BY lent_at DESC
+             LIMIT 1
+           )`,
+          [needsRepair, conditionNotes, returnPhoto, id]
+        );
+      }
+    }
+
+    res.json({ returned_count: returned.length, items: returned });
+  } catch (err) {
+    console.error("POST /api/gear/return-bulk error:", err);
+    res.status(500).json({ error: "Failed to return selected items." });
+  }
+});
+
 function buildDefaultLabel(category, tentType, tentCapacity) {
   if (category === "Tents") {
     const parts = [];

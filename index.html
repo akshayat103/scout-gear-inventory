@@ -566,6 +566,26 @@
     </div>
   </div>
 
+  <!-- Bulk Return Modal (Per-Item Condition) -->
+  <div id="bulkReturnModal" class="hidden fixed inset-0 bg-slate-900/50 flex items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-xl max-w-2xl w-full p-5 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-start justify-between gap-3 border-b border-slate-200 pb-3">
+        <div>
+          <h2 class="text-lg font-bold text-slate-900">Return Trip Gear</h2>
+          <p id="bulkReturnSubtitle" class="text-xs text-slate-500 mt-0.5">Set condition and notes for each item individually</p>
+        </div>
+        <button type="button" onclick="closeModal('bulkReturnModal')" class="text-slate-400 hover:text-slate-600 text-lg font-bold px-2">✕</button>
+      </div>
+      <form onsubmit="submitBulkReturn(event)" class="space-y-4">
+        <div id="bulkReturnItemsList" class="space-y-3"></div>
+        <div class="flex justify-end gap-2 pt-2 border-t border-slate-200">
+          <button type="button" onclick="closeModal('bulkReturnModal')" class="px-4 py-2 text-sm rounded-lg border border-slate-300 hover:bg-slate-100">Cancel</button>
+          <button type="submit" class="px-4 py-2 text-sm rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-medium">Complete Return</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Photo Viewer Modal -->
   <div id="photoViewerModal" class="hidden fixed inset-0 bg-slate-900/80 flex items-center justify-center p-4 z-50" onclick="closeModal('photoViewerModal')">
     <div class="bg-white rounded-xl max-w-2xl w-full p-4 shadow-2xl space-y-3" onclick="event.stopPropagation()">
@@ -1345,16 +1365,31 @@
           : `<ul class="divide-y divide-slate-100 border border-slate-100 rounded-lg bg-slate-50">
               ${lentGear.map(g => `
                 <li class="px-3 py-2 flex items-center justify-between gap-2 text-xs">
-                  <div>
-                    <span class="font-medium text-slate-800">${escapeHtml(g.name)}</span>
-                    <span class="text-slate-500">• ${escapeHtml(g.checked_out_by || "")}</span>
-                  </div>
-                  <button onclick="openReturnModal(${g.id})" class="px-2 py-1 rounded bg-amber-500 hover:bg-amber-600 text-slate-900 font-medium">Return</button>
+                  <label class="flex items-center gap-2 cursor-pointer flex-1 min-w-0">
+                    <input type="checkbox" value="${g.id}" onchange="updateTripReturnButton(${trip.id})" class="trip-return-cb-${trip.id} w-4 h-4 text-emerald-600 rounded" />
+                    <span class="truncate">
+                      <span class="font-medium text-slate-800">${escapeHtml(g.name)}</span>
+                      <span class="text-slate-500">• ${escapeHtml(g.checked_out_by || "")}</span>
+                    </span>
+                  </label>
+                  <button onclick="openReturnModal(${g.id})" class="px-2 py-1 rounded bg-amber-500 hover:bg-amber-600 text-slate-900 font-medium shrink-0">Return</button>
                 </li>
               `).join("")}
             </ul>`;
 
-        return `
+        const bulkBarHtml = lentGear.length === 0 ? "" : `
+          <div class="flex items-center justify-between gap-2 mb-1.5">
+            <label class="flex items-center gap-1.5 text-xs font-semibold text-slate-600 uppercase cursor-pointer">
+              <input type="checkbox" onchange="toggleAllTripGear(${trip.id}, this.checked)" class="w-3.5 h-3.5 text-emerald-600 rounded" />
+              <span>Lent Gear (${lentGear.length})</span>
+            </label>
+            <button id="tripReturnBtn-${trip.id}" onclick="openBulkReturnModal(${trip.id})" class="hidden px-2.5 py-1 text-xs font-medium rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-900">
+              Return Selected
+            </button>
+          </div>
+        `;
+
+      return `
           <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
             <div class="flex items-start justify-between gap-2">
               <div>
@@ -1368,12 +1403,94 @@
               </div>
             </div>
             <div>
-              <p class="text-xs font-semibold text-slate-600 uppercase mb-1.5">Lent Gear (${lentGear.length})</p>
+              ${lentGear.length === 0 ? `<p class="text-xs font-semibold text-slate-600 uppercase mb-1.5">Lent Gear (0)</p>` : bulkBarHtml}
               ${gearListHtml}
             </div>
           </div>
         `;
       }).join("");
+    }
+
+    function toggleAllTripGear(tripId, checked) {
+      document.querySelectorAll(`.trip-return-cb-${tripId}`).forEach(cb => {
+        cb.checked = checked;
+      });
+      updateTripReturnButton(tripId);
+    }
+
+    function updateTripReturnButton(tripId) {
+      const count = document.querySelectorAll(`.trip-return-cb-${tripId}:checked`).length;
+      const btn = document.getElementById(`tripReturnBtn-${tripId}`);
+      if (!btn) return;
+      if (count > 0) {
+        btn.textContent = `Return Selected (${count})`;
+        btn.classList.remove("hidden");
+      } else {
+        btn.classList.add("hidden");
+      }
+    }
+
+    let bulkReturnGearIds = [];
+
+    function openBulkReturnModal(tripId) {
+      const trip = trips.find(t => t.id === tripId);
+      const selectedIds = Array.from(document.querySelectorAll(`.trip-return-cb-${tripId}:checked`))
+        .map(cb => parseInt(cb.value, 10));
+      if (selectedIds.length === 0) return;
+
+      bulkReturnGearIds = selectedIds;
+      document.getElementById("bulkReturnSubtitle").textContent =
+        `${trip ? trip.name : "Trip"} — ${selectedIds.length} item(s) selected. Set condition for each item individually.`;
+
+      const container = document.getElementById("bulkReturnItemsList");
+      container.innerHTML = selectedIds.map(id => {
+        const item = inventory.find(i => i.id === id);
+        if (!item) return "";
+        return `
+          <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <div class="font-semibold text-sm text-slate-900">${escapeHtml(item.name)}</div>
+                <div class="text-xs text-slate-500">${escapeHtml(item.category)}${item.checked_out_by ? ` • Checked out by ${escapeHtml(item.checked_out_by)}` : ""}</div>
+              </div>
+              <label class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-rose-200 bg-rose-50 cursor-pointer text-xs font-medium text-rose-900">
+                <input id="bulkDamaged-${id}" type="checkbox" class="w-3.5 h-3.5 text-rose-600 rounded" />
+                <span>Needs Repair</span>
+              </label>
+            </div>
+            <div>
+              <input id="bulkNotes-${id}" type="text" value="${escapeHtml(item.condition_notes || "")}" placeholder="Condition notes for ${escapeHtml(item.name)}..." class="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+            </div>
+            <div>
+              <input type="file" accept="image/*" onchange="handlePhotoSelect(this, 'bulkPhotoPreview-${id}', 'bulkPhotoData-${id}')" class="w-full text-xs text-slate-600 file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:bg-white file:text-slate-700" />
+              <input type="hidden" id="bulkPhotoData-${id}" />
+              <img id="bulkPhotoPreview-${id}" class="hidden mt-1.5 max-h-24 rounded-lg border border-slate-200" />
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      openModal("bulkReturnModal");
+    }
+
+    async function submitBulkReturn(e) {
+      e.preventDefault();
+      const items = bulkReturnGearIds.map(id => ({
+        id,
+        needs_repair: document.getElementById(`bulkDamaged-${id}`).checked,
+        condition_notes: document.getElementById(`bulkNotes-${id}`).value.trim(),
+        return_photo: document.getElementById(`bulkPhotoData-${id}`).value,
+      }));
+
+      const res = await fetch(`${API_BASE}/api/gear/return-bulk`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ items }),
+      });
+      const data = await res.json();
+      if (!res.ok) return alert(data.error || "Failed to return selected items");
+      closeModal("bulkReturnModal");
+      await Promise.all([fetchInventory(), fetchTrips()]);
     }
 
     function setTripModalMode(mode) {
