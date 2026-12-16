@@ -105,6 +105,29 @@ async function initDb() {
 
     ALTER TABLE trip_gear_logs ALTER COLUMN trip_id DROP NOT NULL;
     ALTER TABLE trip_gear_logs ADD COLUMN IF NOT EXISTS return_photo TEXT DEFAULT '';
+
+    CREATE TABLE IF NOT EXISTS trip_leaders (
+      id SERIAL PRIMARY KEY,
+      trip_id INTEGER NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+      name VARCHAR(255) NOT NULL,
+      role VARCHAR(100) DEFAULT 'Patrol Leader',
+      password_hash VARCHAR(255) NOT NULL,
+      created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE (trip_id, name)
+    );
+
+    CREATE TABLE IF NOT EXISTS trip_gear_requests (
+      id SERIAL PRIMARY KEY,
+      trip_id INTEGER NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+      gear_id INTEGER REFERENCES gear(id) ON DELETE SET NULL,
+      gear_name VARCHAR(255) NOT NULL,
+      gear_category VARCHAR(50) NOT NULL DEFAULT 'Other',
+      requested_by VARCHAR(255) NOT NULL,
+      requested_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+      notes TEXT DEFAULT '',
+      status VARCHAR(30) NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending', 'Lent', 'Declined')),
+      handled_at TIMESTAMP WITH TIME ZONE
+    );
   `;
   await pool.query(createTableQuery);
   console.log("Database initialized: 'gear' table ready.");
@@ -128,6 +151,10 @@ function requireAdmin(req, res, next) {
   }
 
   next();
+}
+
+function hashPassword(pwd) {
+  return crypto.createHash("sha256").update(String(pwd)).digest("hex");
 }
 
 // Serve frontend at root URL
@@ -775,6 +802,248 @@ app.delete("/api/trips/:id", requireAdmin, async (req, res) => {
   } catch (err) {
     console.error("DELETE /api/trips/:id error:", err);
     res.status(500).json({ error: "Failed to delete trip." });
+  }
+});
+
+// --- Trip Authorized Leaders & Gear Requests ---
+
+// GET authorized leaders for a trip (Quartermaster Admin only)
+app.get("/api/trips/:id/leaders", requireAdmin, async (req, res) => {
+  const { id } = req.params;
+  try {
+    const { rows } = await pool.query(
+      "SELECT id, trip_id, name, role, created_at FROM trip_leaders WHERE trip_id = $1 ORDER BY name ASC",
+      [id]
+    );
+    res.json(rows);
+  } catch (err) {
+    console.error("GET /api/trips/:id/leaders error:", err);
+    res.status(500).json({ error: "Failed to load trip leaders." });
+  }
+});
+
+// POST add an authorized leader for a trip (Quartermaster Admin only)
+app.post("/api/trips/:id/leaders", requireAdmin, async (req, res) => {
+  const { id } = req.params;
+  const name = (req.body.name || "").trim();
+  const role = (req.body.role || "Patrol Leader").trim();
+  const password = String(req.body.password || "");
+
+  if (!name || !password) {
+    return res.status(400).json({ error: "Leader name and password are required." });
+  }
+
+  try {
+    const { rows } = await pool.query(
+      `INSERT INTO trip_leaders (trip_id, name, role, password_hash)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (trip_id, name)
+       DO UPDATE SET role = EXCLUDED.role, password_hash = EXCLUDED.password_hash
+       RETURNING id, trip_id, name, role, created_at`,
+      [id, name, role, hashPassword(password)]
+    );
+    res.status(201).json(rows[0]);
+  } catch (err) {
+    console.error("POST /api/trips/:id/leaders error:", err);
+    res.status(500).json({ error: "Failed to save trip leader." });
+  }
+});
+
+// DELETE an authorized leader (Quartermaster Admin only)
+app.delete("/api/trips/:tripId/leaders/:leaderId", requireAdmin, async (req, res) => {
+  const { tripId, leaderId } = req.params;
+  try {
+    const { rows } = await pool.query(
+      "DELETE FROM trip_leaders WHERE id = $1 AND trip_id = $2 RETURNING id",
+      [leaderId, tripId]
+    );
+    if (rows.length === 0) {
+      return res.status(404).json({ error: "Leader not found." });
+    }
+    res.json({ deleted: true });
+  } catch (err) {
+    console.error("DELETE /api/trips/:tripId/leaders/:leaderId error:", err);
+    res.status(500).json({ error: "Failed to remove leader." });
+  }
+});
+
+// POST leader login for a specific trip
+app.post("/api/leader/login", async (req, res) => {
+  const tripId = parseInt(req.body.trip_id, 10);
+  const name = (req.body.name || "").trim();
+  const password = String(req.body.password || "");
+
+  if (!tripId || !name || !password) {
+    return res.status(400).json({ error: "Trip, name, and password are required." });
+  }
+
+  try {
+    const { rows } = await pool.query(
+      `SELECT l.id, l.trip_id, l.name, l.role, l.password_hash, t.name AS trip_name
+       FROM trip_leaders l
+       JOIN trips t ON l.trip_id = t.id
+       WHERE l.trip_id = $1 AND LOWER(l.name) = LOWER($2)`,
+      [tripId, name]
+    );
+
+    if (rows.length === 0 || rows[0].password_hash !== hashPassword(password)) {
+      return res.status(401).json({ error: "Invalid leader name or password for this trip." });
+    }
+
+    const leader = rows[0];
+    res.json({
+      ok: true,
+      leader: {
+        id: leader.id,
+        trip_id: leader.trip_id,
+        trip_name: leader.trip_name,
+        name: leader.name,
+        role: leader.role,
+      },
+    });
+  } catch (err) {
+    console.error("POST /api/leader/login error:", err);
+    res.status(500).json({ error: "Leader login failed." });
+  }
+});
+
+// GET all gear requests (optionally filtered by trip_id)
+app.get("/api/requests", async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      `SELECT r.*, t.name AS trip_name
+       FROM trip_gear_requests r
+       JOIN trips t ON r.trip_id = t.id
+       ORDER BY CASE r.status WHEN 'Pending' THEN 1 WHEN 'Lent' THEN 2 ELSE 3 END, r.requested_at DESC`
+    );
+    res.json(rows);
+  } catch (err) {
+    console.error("GET /api/requests error:", err);
+    res.status(500).json({ error: "Failed to load gear requests." });
+  }
+});
+
+// POST leader places gear request for their authorized trip
+app.post("/api/trips/:id/requests", async (req, res) => {
+  const tripId = parseInt(req.params.id, 10);
+  const leaderName = (req.headers["x-leader-name"] || req.body.leader_name || "").trim();
+  const leaderPassword = String(req.headers["x-leader-password"] || req.body.leader_password || "");
+  const gearIds = Array.isArray(req.body.gear_ids) ? req.body.gear_ids : [];
+  const notes = (req.body.notes || "").trim();
+
+  if (!leaderName || !leaderPassword) {
+    return res.status(401).json({ error: "Leader authentication required." });
+  }
+  if (gearIds.length === 0) {
+    return res.status(400).json({ error: "Select at least one available gear item to request." });
+  }
+
+  try {
+    const leaderRes = await pool.query(
+      `SELECT id, name, password_hash FROM trip_leaders
+       WHERE trip_id = $1 AND LOWER(name) = LOWER($2)`,
+      [tripId, leaderName]
+    );
+    if (leaderRes.rows.length === 0 || leaderRes.rows[0].password_hash !== hashPassword(leaderPassword)) {
+      return res.status(401).json({ error: "Unauthorized for this trip." });
+    }
+    const verifiedName = leaderRes.rows[0].name;
+
+    const gearRes = await pool.query(
+      `SELECT id, name, category FROM gear
+       WHERE id = ANY($1::int[]) AND status = 'Available'`,
+      [gearIds]
+    );
+
+    if (gearRes.rows.length === 0) {
+      return res.status(409).json({ error: "None of the selected items are currently available." });
+    }
+
+    const created = [];
+    for (const g of gearRes.rows) {
+      const ins = await pool.query(
+        `INSERT INTO trip_gear_requests (trip_id, gear_id, gear_name, gear_category, requested_by, notes)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         RETURNING *`,
+        [tripId, g.id, g.name, g.category, verifiedName, notes]
+      );
+      created.push(ins.rows[0]);
+    }
+
+    res.status(201).json(created);
+  } catch (err) {
+    console.error("POST /api/trips/:id/requests error:", err);
+    res.status(500).json({ error: "Failed to submit gear request." });
+  }
+});
+
+// POST Quartermaster fulfills a pending request (hands over & marks as lent)
+app.post("/api/requests/:id/fulfill", requireAdmin, async (req, res) => {
+  const { id } = req.params;
+  try {
+    const reqRes = await pool.query("SELECT * FROM trip_gear_requests WHERE id = $1", [id]);
+    if (reqRes.rows.length === 0) {
+      return res.status(404).json({ error: "Request not found." });
+    }
+    const requestRow = reqRes.rows[0];
+    if (requestRow.status !== "Pending") {
+      return res.status(409).json({ error: `Request is already ${requestRow.status}.` });
+    }
+
+    const gearUpdate = await pool.query(
+      `UPDATE gear
+       SET status = 'Checked Out',
+           checked_out_by = $1,
+           trip_id = $2,
+           updated_at = CURRENT_TIMESTAMP
+       WHERE id = $3 AND status = 'Available'
+       RETURNING *`,
+      [requestRow.requested_by, requestRow.trip_id, requestRow.gear_id]
+    );
+
+    if (gearUpdate.rows.length === 0) {
+      return res.status(409).json({ error: "This gear item is no longer available." });
+    }
+
+    await pool.query(
+      `INSERT INTO trip_gear_logs (trip_id, gear_id, gear_name, gear_category, checked_out_by)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [requestRow.trip_id, requestRow.gear_id, requestRow.gear_name, requestRow.gear_category, requestRow.requested_by]
+    );
+
+    const updatedReq = await pool.query(
+      `UPDATE trip_gear_requests
+       SET status = 'Lent', handled_at = CURRENT_TIMESTAMP
+       WHERE id = $1
+       RETURNING *`,
+      [id]
+    );
+
+    res.json({ request: updatedReq.rows[0], gear: gearUpdate.rows[0] });
+  } catch (err) {
+    console.error("POST /api/requests/:id/fulfill error:", err);
+    res.status(500).json({ error: "Failed to fulfill gear request." });
+  }
+});
+
+// POST Quartermaster declines a pending request
+app.post("/api/requests/:id/decline", requireAdmin, async (req, res) => {
+  const { id } = req.params;
+  try {
+    const { rows } = await pool.query(
+      `UPDATE trip_gear_requests
+       SET status = 'Declined', handled_at = CURRENT_TIMESTAMP
+       WHERE id = $1 AND status = 'Pending'
+       RETURNING *`,
+      [id]
+    );
+    if (rows.length === 0) {
+      return res.status(404).json({ error: "Pending request not found." });
+    }
+    res.json(rows[0]);
+  } catch (err) {
+    console.error("POST /api/requests/:id/decline error:", err);
+    res.status(500).json({ error: "Failed to decline request." });
   }
 });
 

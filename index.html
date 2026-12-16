@@ -14,7 +14,13 @@
         <h1 class="text-xl sm:text-2xl font-bold tracking-tight">Troop Gear Inventory</h1>
         <p class="text-emerald-200 text-xs sm:text-sm">Camping Equipment &amp; Quartermaster Tracker</p>
       </div>
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="leaderRequestBtn" onclick="openLeaderRequestModal()" class="hidden bg-sky-500 hover:bg-sky-600 text-white font-semibold px-3 py-2 rounded-lg text-sm transition">
+          + Request Gear
+        </button>
+        <button id="leaderToggleBtn" onclick="toggleLeaderMode()" class="bg-emerald-700 hover:bg-emerald-600 border border-emerald-500 px-3 py-2 rounded-lg text-sm font-medium transition">
+          Leader Login
+        </button>
         <button id="addGearBtn" onclick="openGearModal()" class="hidden bg-amber-500 hover:bg-amber-600 text-slate-900 font-semibold px-3 py-2 rounded-lg text-sm transition">
           + Add Gear
         </button>
@@ -110,6 +116,14 @@
             + New Trip
           </button>
         </div>
+      </div>
+
+      <div id="qmPendingRequestsPanel" class="hidden bg-amber-50 border border-amber-300 rounded-xl p-4 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-bold text-amber-900">Pending Gear Requests from Leaders</h3>
+          <span id="qmPendingCountBadge" class="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-200 text-amber-900"></span>
+        </div>
+        <div id="qmPendingRequestsList" class="space-y-2"></div>
       </div>
 
       <div id="tripsGrid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
@@ -586,6 +600,92 @@
     </div>
   </div>
 
+  <!-- Leader Login Modal -->
+  <div id="leaderLoginModal" class="hidden fixed inset-0 bg-slate-900/50 flex items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-xl max-w-sm w-full p-5 shadow-xl space-y-4">
+      <h2 class="text-lg font-bold">Leader Login</h2>
+      <p class="text-sm text-slate-600">Select your trip and enter the name &amp; password provided by your Quartermaster.</p>
+      <form onsubmit="submitLeaderLogin(event)" class="space-y-3">
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1">Camping Trip</label>
+          <select id="leaderLoginTripId" required class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white"></select>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1">Leader Name</label>
+          <input id="leaderLoginName" type="text" required placeholder="e.g., Alex" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1">Password</label>
+          <input id="leaderLoginPassword" type="password" required placeholder="Password" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+          <p id="leaderLoginError" class="hidden text-xs text-rose-600 mt-1"></p>
+        </div>
+        <div class="flex justify-end gap-2 pt-1">
+          <button type="button" onclick="closeModal('leaderLoginModal')" class="px-4 py-2 text-sm rounded-lg border border-slate-300 hover:bg-slate-100">Cancel</button>
+          <button type="submit" class="px-4 py-2 text-sm rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-medium">Sign In</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Manage Authorized Leaders Modal (Quartermaster Admin) -->
+  <div id="tripLeadersModal" class="hidden fixed inset-0 bg-slate-900/50 flex items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-xl max-w-md w-full p-5 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-start justify-between gap-2 border-b border-slate-200 pb-2">
+        <div>
+          <h2 class="text-lg font-bold">Authorized Trip Leaders</h2>
+          <p id="tripLeadersSubtitle" class="text-xs text-slate-500"></p>
+        </div>
+        <button type="button" onclick="closeModal('tripLeadersModal')" class="text-slate-400 hover:text-slate-600 text-lg font-bold px-2">✕</button>
+      </div>
+      <input type="hidden" id="tripLeadersTripId" />
+      <div id="tripLeadersList" class="space-y-2"></div>
+      <form onsubmit="submitAddLeader(event)" class="space-y-2.5 pt-3 border-t border-slate-200">
+        <p class="text-xs font-semibold uppercase text-slate-600">Add / Update Authorized Leader</p>
+        <div class="grid grid-cols-2 gap-2">
+          <input id="newLeaderName" type="text" required placeholder="Name (e.g., Alex)" class="border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm" />
+          <select id="newLeaderRole" class="border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm bg-white">
+            <option value="Senior Patrol Leader">Senior Patrol Leader</option>
+            <option value="Patrol Leader">Patrol Leader</option>
+            <option value="Assistant SPL">Assistant SPL</option>
+            <option value="Adult Leader">Adult Leader</option>
+          </select>
+        </div>
+        <input id="newLeaderPassword" type="password" required placeholder="Assign password for this trip" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm" />
+        <button type="submit" class="w-full bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-medium py-2 rounded-lg">Save Authorized Leader</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Leader Gear Request Modal -->
+  <div id="leaderRequestModal" class="hidden fixed inset-0 bg-slate-900/50 flex items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-xl max-w-lg w-full p-5 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-start justify-between gap-2 border-b border-slate-200 pb-2">
+        <div>
+          <h2 class="text-lg font-bold">Request Gear for Trip</h2>
+          <p id="leaderRequestSubtitle" class="text-xs text-slate-500"></p>
+        </div>
+        <button type="button" onclick="closeModal('leaderRequestModal')" class="text-slate-400 hover:text-slate-600 text-lg font-bold px-2">✕</button>
+      </div>
+      <form onsubmit="submitLeaderRequest(event)" class="space-y-3">
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label class="block text-sm font-medium text-slate-700">Available Gear</label>
+            <span id="leaderReqSelectedCount" class="text-xs text-slate-500">0 selected</span>
+          </div>
+          <div id="leaderRequestChecklist" class="max-h-56 overflow-y-auto border border-slate-200 rounded-lg divide-y divide-slate-100 bg-slate-50"></div>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Notes for Quartermaster <span class="text-slate-400 font-normal">(optional)</span></label>
+          <input id="leaderRequestNotes" type="text" placeholder="e.g., Needed for Wolf Patrol" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeModal('leaderRequestModal')" class="px-4 py-2 text-sm rounded-lg border border-slate-300 hover:bg-slate-100">Cancel</button>
+          <button type="submit" class="px-4 py-2 text-sm rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-medium">Submit Request</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Photo Viewer Modal -->
   <div id="photoViewerModal" class="hidden fixed inset-0 bg-slate-900/80 flex items-center justify-center p-4 z-50" onclick="closeModal('photoViewerModal')">
     <div class="bg-white rounded-xl max-w-2xl w-full p-4 shadow-2xl space-y-3" onclick="event.stopPropagation()">
@@ -607,14 +707,21 @@
 
     let inventory = [];
     let trips = [];
+    let gearRequests = [];
     let wishlist = [];
     let adminPassword = sessionStorage.getItem("qm_password") || "";
+    let leaderSession = null;
+    try {
+      leaderSession = JSON.parse(sessionStorage.getItem("leader_session") || "null");
+    } catch { leaderSession = null; }
 
     // Initialize
     document.addEventListener("DOMContentLoaded", () => {
       updateAdminUI();
+      updateLeaderUI();
       fetchInventory();
       fetchTrips();
+      fetchRequests();
       fetchWishlist();
     });
 
@@ -879,6 +986,7 @@
       }
       renderInventory();
       renderTrips();
+      renderPendingRequestsPanel();
       renderWishlist();
     }
 
@@ -1398,7 +1506,9 @@
               </div>
               <div class="flex flex-wrap items-center gap-1.5">
                 <button onclick="openTripReport(${trip.id})" class="px-2.5 py-1 text-xs font-medium rounded-lg border border-slate-300 hover:bg-slate-100 text-slate-700">Report</button>
+                ${leaderSession && leaderSession.trip_id === trip.id ? `<button onclick="openLeaderRequestModal()" class="px-2.5 py-1 text-xs font-medium rounded-lg bg-sky-600 hover:bg-sky-700 text-white">+ Request Gear</button>` : ""}
                 <button onclick="openTripModal('existing', ${trip.id})" class="px-2.5 py-1 text-xs font-medium rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white">+ Lend Gear</button>
+                ${adminPassword ? `<button onclick="openTripLeadersModal(${trip.id})" class="px-2.5 py-1 text-xs font-medium rounded-lg border border-sky-300 hover:bg-sky-50 text-sky-800">Leaders</button>` : ""}
                 ${adminPassword ? `<button onclick="deleteTrip(${trip.id})" class="px-2.5 py-1 text-xs font-medium rounded-lg border border-rose-200 hover:bg-rose-50 text-rose-700">Delete</button>` : ""}
               </div>
             </div>
@@ -1406,9 +1516,51 @@
               ${lentGear.length === 0 ? `<p class="text-xs font-semibold text-slate-600 uppercase mb-1.5">Lent Gear (0)</p>` : bulkBarHtml}
               ${gearListHtml}
             </div>
+            ${renderTripRequestsHtml(trip.id)}
           </div>
         `;
       }).join("");
+    }
+
+    function renderTripRequestsHtml(tripId) {
+      const reqs = gearRequests.filter(r => r.trip_id === tripId);
+      if (reqs.length === 0) return "";
+
+      return `
+        <div class="pt-2 border-t border-slate-100">
+          <p class="text-xs font-semibold text-slate-600 uppercase mb-1.5">Gear Requests (${reqs.length})</p>
+          <ul class="divide-y divide-slate-100 border border-slate-100 rounded-lg bg-slate-50">
+            ${reqs.map(r => {
+              const when = r.requested_at ? new Date(r.requested_at).toLocaleString() : "";
+              const badge = r.status === "Pending"
+                ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800 border border-amber-200">Pending</span>`
+                : r.status === "Lent"
+                  ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200">Lent</span>`
+                  : `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-200 text-slate-700">Declined</span>`;
+              const qmBtns = adminPassword && r.status === "Pending"
+                ? `<div class="flex items-center gap-1 shrink-0">
+                     <button onclick="fulfillGearRequest(${r.id})" class="px-2 py-1 rounded bg-emerald-700 hover:bg-emerald-800 text-white font-medium">Hand Over &amp; Mark Lent</button>
+                     <button onclick="declineGearRequest(${r.id})" class="px-2 py-1 rounded border border-rose-200 hover:bg-rose-50 text-rose-700">Decline</button>
+                   </div>`
+                : "";
+              return `
+                <li class="px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <span class="font-medium text-slate-800">${escapeHtml(r.gear_name)}</span>
+                      ${badge}
+                    </div>
+                    <div class="text-[11px] text-slate-500">
+                      Requested by <strong class="text-slate-700">${escapeHtml(r.requested_by)}</strong> • ${when}${r.notes ? ` • "${escapeHtml(r.notes)}"` : ""}
+                    </div>
+                  </div>
+                  ${qmBtns}
+                </li>
+              `;
+            }).join("")}
+          </ul>
+        </div>
+      `;
     }
 
     function toggleAllTripGear(tripId, checked) {
@@ -1590,6 +1742,252 @@
 
       closeModal("tripModal");
       await Promise.all([fetchTrips(), fetchInventory()]);
+    }
+
+    // --- Authorized Leaders & Gear Requests ---
+    function updateLeaderUI() {
+      const btn = document.getElementById("leaderToggleBtn");
+      const reqBtn = document.getElementById("leaderRequestBtn");
+      if (leaderSession) {
+        btn.textContent = `Logout (${leaderSession.name})`;
+        reqBtn.classList.remove("hidden");
+      } else {
+        btn.textContent = "Leader Login";
+        reqBtn.classList.add("hidden");
+      }
+      renderTrips();
+    }
+
+    function toggleLeaderMode() {
+      if (leaderSession) {
+        leaderSession = null;
+        sessionStorage.removeItem("leader_session");
+        updateLeaderUI();
+      } else {
+        if (trips.length === 0) {
+          return alert("No camping trips exist yet. Ask the Quartermaster to create a trip first.");
+        }
+        const select = document.getElementById("leaderLoginTripId");
+        select.innerHTML = trips.map(t => `<option value="${t.id}">${escapeHtml(t.name)}${t.trip_date ? ` (${escapeHtml(t.trip_date)})` : ""}</option>`).join("");
+        document.getElementById("leaderLoginName").value = "";
+        document.getElementById("leaderLoginPassword").value = "";
+        document.getElementById("leaderLoginError").classList.add("hidden");
+        openModal("leaderLoginModal");
+        document.getElementById("leaderLoginName").focus();
+      }
+    }
+
+    async function submitLeaderLogin(e) {
+      e.preventDefault();
+      const errEl = document.getElementById("leaderLoginError");
+      const payload = {
+        trip_id: parseInt(document.getElementById("leaderLoginTripId").value, 10),
+        name: document.getElementById("leaderLoginName").value.trim(),
+        password: document.getElementById("leaderLoginPassword").value,
+      };
+      const res = await fetch(`${API_BASE}/api/leader/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        errEl.textContent = data.error || "Invalid credentials.";
+        errEl.classList.remove("hidden");
+        return;
+      }
+      leaderSession = {
+        ...data.leader,
+        password: payload.password,
+      };
+      sessionStorage.setItem("leader_session", JSON.stringify(leaderSession));
+      closeModal("leaderLoginModal");
+      updateLeaderUI();
+    }
+
+    async function openTripLeadersModal(tripId) {
+      const trip = trips.find(t => t.id === tripId);
+      document.getElementById("tripLeadersTripId").value = tripId;
+      document.getElementById("tripLeadersSubtitle").textContent = trip ? trip.name : "";
+      document.getElementById("newLeaderName").value = "";
+      document.getElementById("newLeaderPassword").value = "";
+      openModal("tripLeadersModal");
+      await loadTripLeaders(tripId);
+    }
+
+    async function loadTripLeaders(tripId) {
+      const list = document.getElementById("tripLeadersList");
+      list.innerHTML = `<p class="text-xs text-slate-500">Loading...</p>`;
+      const res = await fetch(`${API_BASE}/api/trips/${tripId}/leaders`, {
+        headers: { "x-admin-password": adminPassword },
+      });
+      const leaders = await res.json();
+      if (!res.ok) {
+        list.innerHTML = `<p class="text-xs text-rose-600">Failed to load leaders.</p>`;
+        return;
+      }
+      if (leaders.length === 0) {
+        list.innerHTML = `<p class="text-xs text-slate-500 italic">No authorized leaders added for this trip yet.</p>`;
+        return;
+      }
+      list.innerHTML = leaders.map(l => `
+        <div class="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-xs">
+          <div>
+            <span class="font-semibold text-slate-800">${escapeHtml(l.name)}</span>
+            <span class="text-slate-500">• ${escapeHtml(l.role)}</span>
+          </div>
+          <button onclick="removeTripLeader(${tripId}, ${l.id})" class="px-2 py-1 rounded border border-rose-200 hover:bg-rose-50 text-rose-700">Remove</button>
+        </div>
+      `).join("");
+    }
+
+    async function submitAddLeader(e) {
+      e.preventDefault();
+      const tripId = document.getElementById("tripLeadersTripId").value;
+      const payload = {
+        name: document.getElementById("newLeaderName").value.trim(),
+        role: document.getElementById("newLeaderRole").value,
+        password: document.getElementById("newLeaderPassword").value,
+      };
+      const res = await fetch(`${API_BASE}/api/trips/${tripId}/leaders`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-admin-password": adminPassword,
+        },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) return alert(data.error || "Failed to add leader");
+      document.getElementById("newLeaderName").value = "";
+      document.getElementById("newLeaderPassword").value = "";
+      await loadTripLeaders(tripId);
+    }
+
+    async function removeTripLeader(tripId, leaderId) {
+      const res = await fetch(`${API_BASE}/api/trips/${tripId}/leaders/${leaderId}`, {
+        method: "DELETE",
+        headers: { "x-admin-password": adminPassword },
+      });
+      if (res.ok) await loadTripLeaders(tripId);
+    }
+
+    async function fetchRequests() {
+      try {
+        const res = await fetch(`${API_BASE}/api/requests`);
+        if (!res.ok) return;
+        gearRequests = await res.json();
+        renderTrips();
+        renderPendingRequestsPanel();
+      } catch (err) {
+        console.error("Failed to fetch gear requests:", err);
+      }
+    }
+
+    function renderPendingRequestsPanel() {
+      const panel = document.getElementById("qmPendingRequestsPanel");
+      const list = document.getElementById("qmPendingRequestsList");
+      const badge = document.getElementById("qmPendingCountBadge");
+      if (!panel || !list) return;
+
+      const pending = gearRequests.filter(r => r.status === "Pending");
+      if (!adminPassword || pending.length === 0) {
+        panel.classList.add("hidden");
+        return;
+      }
+
+      panel.classList.remove("hidden");
+      badge.textContent = `${pending.length} pending`;
+      list.innerHTML = pending.map(r => {
+        const when = r.requested_at ? new Date(r.requested_at).toLocaleString() : "";
+        return `
+          <div class="bg-white p-3 rounded-lg border border-amber-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div>
+              <div class="font-semibold text-slate-900">${escapeHtml(r.gear_name)} <span class="font-normal text-slate-500">(${escapeHtml(r.gear_category)})</span></div>
+              <div class="text-slate-600">
+                Trip: <strong>${escapeHtml(r.trip_name)}</strong> • Requested by <strong>${escapeHtml(r.requested_by)}</strong> • ${when}${r.notes ? ` • "${escapeHtml(r.notes)}"` : ""}
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button onclick="fulfillGearRequest(${r.id})" class="px-2.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-medium">Hand Over &amp; Mark Lent</button>
+              <button onclick="declineGearRequest(${r.id})" class="px-2.5 py-1.5 rounded-lg border border-rose-200 hover:bg-rose-50 text-rose-700">Decline</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function updateLeaderReqCount() {
+      const count = document.querySelectorAll("#leaderRequestChecklist input[type='checkbox']:checked").length;
+      document.getElementById("leaderReqSelectedCount").textContent = `${count} selected`;
+    }
+
+    function openLeaderRequestModal() {
+      if (!leaderSession) return toggleLeaderMode();
+      document.getElementById("leaderRequestSubtitle").textContent =
+        `Trip: ${leaderSession.trip_name} • Requesting as ${leaderSession.name} (${leaderSession.role})`;
+      document.getElementById("leaderRequestNotes").value = "";
+
+      const availableGear = inventory.filter(i => i.status === "Available");
+      const checklist = document.getElementById("leaderRequestChecklist");
+      if (availableGear.length === 0) {
+        checklist.innerHTML = `<p class="p-3 text-xs text-slate-500">No available gear right now.</p>`;
+      } else {
+        checklist.innerHTML = availableGear.map(g => `
+          <label class="flex items-center gap-2.5 px-3 py-2 text-sm hover:bg-white cursor-pointer">
+            <input type="checkbox" value="${g.id}" onchange="updateLeaderReqCount()" class="w-4 h-4 text-sky-600 rounded" />
+            <span class="flex-1 text-slate-800">${escapeHtml(g.name)}</span>
+            <span class="text-xs text-slate-500">${escapeHtml(g.category)}</span>
+          </label>
+        `).join("");
+      }
+      updateLeaderReqCount();
+      openModal("leaderRequestModal");
+    }
+
+    async function submitLeaderRequest(e) {
+      e.preventDefault();
+      if (!leaderSession) return;
+      const gear_ids = Array.from(document.querySelectorAll("#leaderRequestChecklist input[type='checkbox']:checked"))
+        .map(cb => parseInt(cb.value, 10));
+      if (gear_ids.length === 0) return alert("Select at least one available item to request.");
+
+      const res = await fetch(`${API_BASE}/api/trips/${leaderSession.trip_id}/requests`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-leader-name": leaderSession.name,
+          "x-leader-password": leaderSession.password,
+        },
+        body: JSON.stringify({
+          gear_ids,
+          notes: document.getElementById("leaderRequestNotes").value.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) return alert(data.error || "Failed to submit request");
+      closeModal("leaderRequestModal");
+      await fetchRequests();
+    }
+
+    async function fulfillGearRequest(requestId) {
+      const res = await fetch(`${API_BASE}/api/requests/${requestId}/fulfill`, {
+        method: "POST",
+        headers: { "x-admin-password": adminPassword },
+      });
+      const data = await res.json();
+      if (!res.ok) return alert(data.error || "Failed to mark as lent");
+      await Promise.all([fetchRequests(), fetchInventory(), fetchTrips()]);
+    }
+
+    async function declineGearRequest(requestId) {
+      const res = await fetch(`${API_BASE}/api/requests/${requestId}/decline`, {
+        method: "POST",
+        headers: { "x-admin-password": adminPassword },
+      });
+      const data = await res.json();
+      if (!res.ok) return alert(data.error || "Failed to decline request");
+      await fetchRequests();
     }
 
     let currentReportData = null;
