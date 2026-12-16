@@ -1055,6 +1055,10 @@
         sessionStorage.removeItem("qm_password");
         updateAdminUI();
       } else {
+        if (leaderSession) {
+          const ok = confirm(`Leader "${leaderSession.name}" is currently signed in. Signing in as Quartermaster will sign them out. Continue?`);
+          if (!ok) return;
+        }
         document.getElementById("adminError").classList.add("hidden");
         document.getElementById("adminPasswordInput").value = "";
         openModal("adminModal");
@@ -1071,6 +1075,11 @@
         headers: { "x-admin-password": pwd },
       });
       if (res.ok) {
+        if (leaderSession) {
+          leaderSession = null;
+          sessionStorage.removeItem("leader_session");
+          updateLeaderUI();
+        }
         adminPassword = pwd;
         sessionStorage.setItem("qm_password", pwd);
         closeModal("adminModal");
@@ -1853,6 +1862,10 @@
         if (trips.length === 0) {
           return alert("No camping trips exist yet. Ask the Quartermaster to create a trip first.");
         }
+        if (adminPassword) {
+          const ok = confirm("Quartermaster is currently signed in. Signing in as a Leader will sign out the Quartermaster. Continue?");
+          if (!ok) return;
+        }
         const select = document.getElementById("leaderLoginTripId");
         select.innerHTML = trips.map(t => `<option value="${t.id}">${escapeHtml(t.name)}${t.trip_date ? ` (${escapeHtml(t.trip_date)})` : ""}</option>`).join("");
         document.getElementById("leaderLoginName").value = "";
@@ -1881,6 +1894,11 @@
         errEl.textContent = data.error || "Invalid credentials.";
         errEl.classList.remove("hidden");
         return;
+      }
+      if (adminPassword) {
+        adminPassword = "";
+        sessionStorage.removeItem("qm_password");
+        updateAdminUI();
       }
       leaderSession = {
         ...data.leader,
